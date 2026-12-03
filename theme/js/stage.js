@@ -714,6 +714,21 @@ function wrapLines(gr, text, f, w) {
     }
     return out.filter(Boolean);
 }
+// The word being sung at `el`: where it starts and ends in the text, and how far into it the voice is (0..1). The last
+// word ends at `endT`, as its own end is not known. null before the line starts or when the words do not map.
+function wordCut(text, words, el, endT) {
+    let at = 0, cur = null;
+    for (let k = 0; k < words.length; k++) {
+        const v = words[k], i = text.indexOf(v.x, at);
+        if (i < 0) return null;
+        at = i + v.x.length;
+        if (v.t > el) break;
+        cur = [i, at, v.t, k + 1 < words.length ? words[k + 1].t : endT];
+    }
+    if (!cur) return null;
+    return { s: cur[0], e: cur[1], f: cur[3] > cur[2] ? clamp((el - cur[2]) / (cur[3] - cur[2]), 0, 1) : 1 };
+}
+
 // align: 0 left, 1 centre, 2 right (a V1 line reads left, a V2 line right)
 function drawFit(gr, fit, colour, x, cy, w, align = 1) {
     const n = fit.lines.length, y0 = Math.round(cy - n * fit.lh / 2);
@@ -727,18 +742,9 @@ function drawFit(gr, fit, colour, x, cy, w, align = 1) {
 // highlight advances. The edge sits between words and sweeps through the word being sung (its stamps in `words`), which
 // is what keeps the change from word to word continuous. false when the line cannot be laid out this way.
 function drawFitWords(gr, fit, text, words, base, hl, el, endT, x, cy, w, align = 1) {
-    const spans = [];
-    let at = 0;
-    for (let k = 0; k < words.length; k++) {
-        const v = words[k], i = text.indexOf(v.x, at);
-        if (i < 0) return false;
-        at = i + v.x.length;
-        spans.push([i, at, v.t, k + 1 < words.length ? words[k + 1].t : endT]);
-    }
-    let cur = null;
-    for (const s of spans) { if (s[2] <= el) cur = s; else break; }
-    if (!cur) return false;
-    const frac = cur[3] > cur[2] ? clamp((el - cur[2]) / (cur[3] - cur[2]), 0, 1) : 1;
+    const cut = wordCut(text, words, el, endT);
+    if (!cut) return false;
+    const frac = cut.f;
     const n = fit.lines.length, y0 = Math.round(cy - n * fit.lh / 2);
     const bx = x - dp(8), bw = w + dp(16), bfl = align === 0 ? DT_SINGLE : align === 2 ? DT_RIGHT_SINGLE : DT_CENTER_SINGLE;
     let pos = 0;
@@ -749,8 +755,8 @@ function drawFitWords(gr, fit, text, words, base, hl, el, endT, x, cy, w, align 
         const end = start + t.length, total = gr.CalcTextWidth(t, fit.f), y = y0 + j * fit.lh;
         const left = align === 2 ? bx + bw - total : align === 0 ? bx : bx + (bw - total) / 2;
         // px of this line that is sung: all of it before the current word, none after, part of it where it is
-        let sung = cur[1] <= start ? 0 : cur[0] >= end ? total
-            : gr.CalcTextWidth(t.slice(0, Math.max(cur[0], start) - start), fit.f) + frac * gr.CalcTextWidth(t.slice(Math.max(cur[0], start) - start, Math.min(cur[1], end) - start), fit.f);
+        let sung = cut.e <= start ? 0 : cut.s >= end ? total
+            : gr.CalcTextWidth(t.slice(0, Math.max(cut.s, start) - start), fit.f) + frac * gr.CalcTextWidth(t.slice(Math.max(cut.s, start) - start, Math.min(cut.e, end) - start), fit.f);
         if (!sung) { gr.DrawText(t, fit.f, base, bx, y, bw, fit.lh, j === n - 1 ? bfl | DT_ELLIPSIS : bfl); continue; }
         const wd = total + dp(4), flags = DT_SINGLE | (j === n - 1 ? DT_ELLIPSIS : 0);
         const px = Math.floor(left), py = Math.floor(y - dp(2)), ph = Math.ceil(fit.lh + dp(4));
@@ -770,6 +776,31 @@ function drawFitWords(gr, fit, text, words, base, hl, el, endT, x, cy, w, align 
 // (BG, untagged lines, translations) stays centred
 const lyrAlign = l => l && l.p === "V1" ? 0 : l && l.p === "V2" ? 2 : 1;
 
+// A second voice under the line (the V2 of a duet, or a BG line): the same 13 dp line the subtitles use, with its own
+// word fill, placed by its part, and faded in and out at the edges of the line it sings with (a short crossfade when a
+// voice joins or leaves).
+const VOC_FADE = .25;
+function drawVocal(gr, v, el, endT, left, y, w, t0) {
+    const k = clamp(Math.min((el - t0) / VOC_FADE, (endT - el) / VOC_FADE), 0, 1);
+    if (k <= 0) return;
+    const base = withAlpha(C["fg-soft"], k), hl = withAlpha(C.accent, k), al = lyrAlign(v), h = dp(22);
+    const cut = v.w ? wordCut(v.a, v.w, el, endT) : null;
+    if (!cut) { text(gr, v.a, 13, 500, base, left, y, w, h, al); return; }
+    const f = fontFor(v.a, 13, 500), total = gr.CalcTextWidth(v.a, f);
+    const tx = al === 2 ? left + w - total : al === 0 ? left : left + (w - total) / 2;
+    const sung = gr.CalcTextWidth(v.a.slice(0, cut.s), f) + cut.f * gr.CalcTextWidth(v.a.slice(cut.s, cut.e), f);
+    if (sung > 0) {
+        gr.PushClip(Math.floor(tx), Math.floor(y), Math.ceil(sung), Math.ceil(h));
+        text(gr, v.a, 13, 500, hl, left, y, w, h, al);
+        gr.PopClip();
+    }
+    if (sung < total) {
+        gr.PushClip(Math.floor(tx + sung), Math.floor(y), Math.ceil(total - sung) + 1, Math.ceil(h));
+        text(gr, v.a, 13, 500, base, left, y, w, h, al);
+        gr.PopClip();
+    }
+}
+
 // the current line large in the middle with its translation under it; earlier lines above and later ones below, fading
 // with distance; the block slides up by one line when the next line starts
 function drawLyrics(gr, g) {
@@ -786,7 +817,7 @@ function drawLyrics(gr, g) {
     const al = lyrAlign(cur);
     // under the current line: its romanization (as written, lib/roman.js), then its translation (in capitals), then any
     // other voice singing at the same time (V1/V2/BG, lib/lyrics.js) — the same 13 dp line the subtitles use
-    const voc = cur ? (cur.duet ? [{ a: cur.b }] : []).concat(cur.v || []) : [], hasVo = !!(cur && cur.a && voc.length);
+    const voc = cur ? (cur.duet ? [{ a: cur.b, p: cur.p2, w: cur.w2 }] : []).concat(cur.v || []) : [], hasVo = !!(cur && cur.a && voc.length);
     const hasRo = !!(STATE.lyricsRoma && cur && cur.a && cur.r), subs = hasRo + hasTr + hasVo;
     // the current line on two lines pushes the ones after it down
     const curFit = cur ? lyricFit(gr, cur.a || cur.b, 30, 22, 2, 700, g.cw, 3, 18) : null, extra = curFit ? (curFit.lines.length - 1) * curFit.lh : 0;
@@ -813,8 +844,11 @@ function drawLyrics(gr, g) {
         if (k === 0) {
             // the line shrinks (down to 22 dp) when it is wider than the column, then wraps onto a second line
             const fa = curFit.f, nextT = L[i + 1] ? L[i + 1].t : line.t + 8;
-            if (!(line.w && !scrolled && drawFitWords(gr, curFit, line.a || line.b, line.w, C.fg, C.accent, el, nextT, left, y - dp(1) + extra / 2, g.cw, al)))
-                drawFit(gr, curFit, scrolled ? C["fg-soft"] : C.fg, left, y - dp(1) + extra / 2, g.cw, al);
+            // V1 to V2 (or back): the new line fades in over the first moments rather than snapping over the old voice
+            const prv = L[i - 1], ho = cur.p && prv && prv.p && prv.p !== cur.p ? clamp((el - cur.t) / VOC_FADE, 0, 1) : 1;
+            const baseCol = withAlpha(scrolled ? C["fg-soft"] : C.fg, ho), hlCol = withAlpha(C.accent, ho);
+            if (!(line.w && !scrolled && drawFitWords(gr, curFit, line.a || line.b, line.w, baseCol, hlCol, el, nextT, left, y - dp(1) + extra / 2, g.cw, al)))
+                drawFit(gr, curFit, baseCol, left, y - dp(1) + extra / 2, g.cw, al);
             // the word fill moves with every frame, not with the ten full repaints a second: this line is repainted on its own
             else {
                 const th = curFit.lh * curFit.lines.length + dp(10), ty = y - dp(1) + extra / 2 - th / 2;
@@ -823,7 +857,7 @@ function drawLyrics(gr, g) {
             if (hasRo) { text(gr, line.r, 13, 400, C["fg-soft"], left, y + dp(22) + extra, g.cw, dp(22), 1); }
             let sy = y + dp(22 + 22 * hasRo) + extra;
             if (hasTr) { text(gr, line.b.toUpperCase(), 13, 500, C["fg-soft"], left, sy, g.cw, dp(22), 1); sy += dp(22); }
-            for (const v of voc) { text(gr, v.a, 13, 500, C["fg-soft"], left, sy, g.cw, dp(22), 1); sy += dp(22); }
+            for (const v of voc) { drawVocal(gr, v, el, nextT, left, sy, g.cw, line.t); sy += dp(22); }
             const wa = Math.min(g.cw, Math.max(...curFit.lines.map(t => gr.CalcTextWidth(t, fa))));
             if (!synced) continue;
             // karaoke rule under the line (and its translation): a hairline, filled in orange through the line's time

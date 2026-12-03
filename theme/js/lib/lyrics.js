@@ -63,10 +63,12 @@ function parseLrc(text) {
                 line.p2 = texts[1].part;
                 if (texts[0].part && texts[0].part !== texts[1].part) line.duet = true;
             }
-            const v = texts.slice(2).filter(e => e.part);
-            if (v.length) line.v = v.map(e => ({ p: e.part, a: e.text }));
+            const v = texts.slice(2).filter(e => e.part), wt = w => w.map(v => ({ t: Math.max(0, v.t - offset), x: v.x }));
+            if (v.length) line.v = v.map(e => ({ p: e.part, a: e.text, w: e.words.length ? wt(e.words) : null }));
             const w = texts[0].words;
-            if (w.length) line.w = w.map(v => ({ t: Math.max(0, v.t - offset), x: v.x }));
+            if (w.length) line.w = wt(w);
+            // the second voice's own word times, for its own word fill under the line
+            if (line.duet && texts[1].words.length) line.w2 = wt(texts[1].words);
             return line;
         })
         .filter(l => l.a || l.b);
