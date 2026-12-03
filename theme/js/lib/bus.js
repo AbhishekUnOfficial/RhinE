@@ -9,7 +9,7 @@
 const BUS = "audio-archive";
 const BUS_HANDLERS = {};
 const STATE = { view: "playlists", preset: "album", reduce: false, boot: true, skin: "white", grain: true,
-                lyricsSource: "auto", lyricsTrans: "off", lyricsNeteaseAuto: false, lyricsRoma: false,
+                lyricsSource: "auto", lyricsTrans: "off", lyricsRoma: false,
                 textScale: 1, arrayScale: 1, inspectScale: 1.3, wallpaper: null, halftone: "bottom", halftoneLevel: "mid",
                 emblem: "ring", tag: "plastic", tagShape: "tab", tagColours: "scheme", tagCustom: null, tagOpacity: 50, tagBody: "solid", tagFactory: null, font: "geist",
                 sides: null, modeSystem: false, borderless: false, roomMat: "cream", roomLight: {},
@@ -37,41 +37,17 @@ const pickFloor = v => FLOORS.some(f => f[0] === v) ? v : "plain";
 const HALFTONES = [["off", "OFF"], ["bottom", "BOTTOM"], ["corner", "CORNER"]], HALFTONE_LEVELS = [["low", "FAINT"], ["mid", "MEDIUM"], ["high", "STRONG"]];
 const pickHalftone = v => HALFTONES.some(f => f[0] === v) ? v : "bottom";
 const pickHalftoneLevel = v => HALFTONE_LEVELS.some(f => f[0] === v) ? v : "mid";
-// Where the lyrics come from — the switch at the right of the Lyrics view's LYRICS MONITOR row, and the same four in the
-// MENU. AUTO keeps the original priority: what the file has wins (a synced .lrc or tag), the online lookup filling in
-// only a track with none, or with plain (unsynced) text, LRCLIB first and NetEase when it has nothing. The others are
-// fixed sources: LOCAL never goes online, LRCLIB and NETEASE are the only source used while they are on (the file is not
-// read at all, so a miss is a miss)
-const LYR_SOURCES = [["auto", "AUTO"], ["local", "LOCAL"], ["lrclib", "LRCLIB"], ["netease", "NETEASE"]];
+// Where lyrics come from: local files, LRCLIB, or AUTO (local first, LRCLIB as fallback).
+const LYR_SOURCES = [["auto", "AUTO"], ["local", "LOCAL"], ["lrclib", "LRCLIB"]];
 const pickLyricsSource = v => LYR_SOURCES.some(s => s[0] === v) ? v : "auto";
-// Where the translation under each line comes from (MENU › Translate lyrics). Independent of the lyrics source, so the
-// file's or LRCLIB's words can carry the NetEase community translation: OFF, that community translation (Chinese), the
-// machine services, or AUTO (community first, machine when it has none).
-const LYR_TRANS = [["off", "Off"], ["netease", "NetEase community"], ["machine", "Machine translation"], ["auto", "Automatic"]];
+// Machine translation is independent of the lyrics source.
+const LYR_TRANS = [["off", "Off"], ["machine", "Machine translation"], ["auto", "Automatic"]];
 const pickLyricsTrans = v => LYR_TRANS.some(s => s[0] === v) ? v : "off";
-// The reader's language, for what the lyrics settings start as: the theme's own language when it is set to one (the
-// interface can be Chinese on an English Windows), else Windows'. A Chinese reader starts with NetEase allowed in AUTO
-// and its community translation on; settings already chosen are kept.
-const readerLang = () => UI_LANG || SYSTEM_LANG;
-const zhReader = () => readerLang().startsWith("zh") || SYSTEM_LANG.startsWith("zh");
-// the language to translate lyrics into, when none was chosen: the reader's Chinese (the theme's, else Windows'), else
-// the theme's language
-const defaultLyricsTarget = () => readerLang().startsWith("zh") ? readerLang() : SYSTEM_LANG.startsWith("zh") ? SYSTEM_LANG : readerLang();
-// the translation a settings file with no lyricsTrans gets: the community translation for a Chinese reader (where
-// NetEase is useful), nothing elsewhere (machine translation was off by default)
-const defaultLyricsTrans = () => zhReader() ? "netease" : "off";
-// which online sources the chosen lyrics source allows: AUTO is LRCLIB first and NetEase when it has nothing, the fixed
-// ones are themselves, LOCAL is neither
+const defaultLyricsTarget = () => UI_LANG || SYSTEM_LANG;
+const defaultLyricsTrans = () => "off";
 const lyrOnline = () => STATE.lyricsSource !== "local";
 const lyrLrclib = () => STATE.lyricsSource === "auto" || STATE.lyricsSource === "lrclib";
-// a fixed source is the one that supplies the lyrics, so the file's are not used at all with it: a switch labelled
-// LRCLIB that quietly showed the local .lrc read as the switch not having taken effect (stage.js)
-const lyrFixed = () => STATE.lyricsSource === "lrclib" || STATE.lyricsSource === "netease";
-// NetEase also needs the reader to have allowed it: the fixed NETEASE source is an explicit choice, but the AUTO
-// fallback is not, and it sends the track's artist, title and length to music.163.com. lyricsNeteaseAuto carries that
-// permission, on by default for a Chinese reader (zhReader: the theme or Windows in Chinese), off elsewhere, so AUTO
-// does not start contacting NetEase for everyone.
-const lyrNetease = () => STATE.lyricsSource === "netease" || (STATE.lyricsSource === "auto" && !!STATE.lyricsNeteaseAuto);
+const lyrFixed = () => STATE.lyricsSource === "lrclib";
 // the header's emblem (06 STYLE, lib/emblem.js): the Möbius ring, nested triangles or a waffle
 const EMBLEMS = [["ring", "RING"], ["delta", "DELTA"], ["waffle", "WAFFLE"]];
 const pickEmblem = v => EMBLEMS.some(f => f[0] === v) ? v : "ring";
@@ -91,18 +67,7 @@ const ROOM_LIGHTS = { white: [["l2", "TOP LIGHT"], ["l3", "BACKLIGHT"], ["l5", "
                       blackout: [["l1", "WARM KEY"], ["l5", "TWO-TONE"], ["l6", "SOFTBOX"]] };
 const roomLightOf = (mat = STATE.roomMat) => { const L = ROOM_LIGHTS[mat]; if (!L) return ""; const v = STATE.roomLight && STATE.roomLight[mat]; return L.some(f => f[0] === v) ? v : L[0][0]; };
 const roomSet = (mat = STATE.roomMat) => roomLightOf(mat) ? `${mat}-${roomLightOf(mat)}` : mat;
-// A track's front cover, as utils.GetAlbumArtAsyncV2 gives it ({ image }); for a song of 05 ONLINE (the bridge's
-// address, lib/online.js) the cover the bridge saved beside its tag: foobar2000 reads no pictures from a stream
-const ONLINE_ART = fb.ProfilePath + "audio-archive-online\\data\\art\\";
-function albumArtAsync(handle) {
-    // (the bridge's art\<id>.jpg; a QQ Music song's: qq-<mid>.jpg)
-    const m = handle && /^http:\/\/127\.0\.0\.1:\d+\/(ne|qq)\/play\/(\w+)/.exec(handle.RawPath), file = m ? ONLINE_ART + (m[1] === "qq" ? "qq-" : "") + m[2] + ".jpg" : "";
-    if (file && utils.IsFile(file)) return d2d.LoadImageAsyncV2(0, file).then(image => ({ image }));
-    // (not saved yet: none for now. foobar2000's own art lookup is never asked for a stream of the bridge: it would
-    // open the stream again for nothing, and asked again while the song is being opened it has brought JSplitter down)
-    if (m) return Promise.resolve({ image: null });
-    return utils.GetAlbumArtAsyncV2(window.ID, handle, 0);
-}
+function albumArtAsync(handle) { return utils.GetAlbumArtAsyncV2(window.ID, handle, 0); }
 // A handle's length in seconds (0 when unknown), from title formatting: a song of 05 ONLINE not opened yet has no
 // length of its own in the handle, and FbMetadbHandle.Length then hands back whatever is in that memory, garbage or a
 // value that brings JSplitter's script engine down (lib/playlists.js plStats). Never .Length on a handle that may be one.
