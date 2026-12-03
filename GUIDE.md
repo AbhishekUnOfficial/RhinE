@@ -1,7 +1,7 @@
 # RhinE — Guide
 
 *Everything about the theme apart from installing it.* Installation: **[INSTALL.md](INSTALL.md)** ·
-中文版：[其他信息.md](其他信息.md) · What changed: [CHANGELOG.md](CHANGELOG.md) · Back to the [README](README.md)
+What changed: [CHANGELOG.md](CHANGELOG.md) · Back to the [README](README.md)
 
 ## What it is
 
@@ -45,10 +45,10 @@ every check has passed. In order, it:
    one-time Quick setup dialog is closed so its presets do not replace the theme.
 
 `-Yes` answers every question with yes. `<profile>` is `%APPDATA%\foobar2000-v2` for a standard install and
-`<foobar2000 folder>\profile` for a portable one. The messages are in Chinese on a Chinese Windows.
+`<foobar2000 folder>\profile` for a portable one.
 
 **The portable bundle.** foobar2000's licence allows only its unmodified installer to be passed on. So the bundle carries
-that installer, not a ready-made foobar2000. `Setup 一键安装.cmd` runs `setup\portable.ps1`, which does three things:
+that installer, not a ready-made foobar2000. `Setup.cmd` runs `setup\portable.ps1`, which does three things:
 
 1. It unpacks the installer's files into `foobar2000\` with the bundled 7-Zip and marks the folder as portable. That is
    what the installer's own portable mode installs, with no registry entries, shortcuts or file associations, and no
@@ -118,7 +118,7 @@ Running it again keeps the foobar2000 folder and installs the theme again.
 | Archive: every track as its own case / tile (with its album's cover) | `SHOW [ALBUMS | TRACKS | FOLDERS]` in the Archive's top bar, or right-click | — |
 | Archive: every folder as one case / tile, whatever the album tags in it (a playlist downloaded into one folder is one case) | `SHOW` › `FOLDERS` in the Archive's top bar, or right-click › `Show every folder as one item`. A case holds the tracks right in its folder (a `CD1` / `Disc 2` folder counts as its parent); a subfolder is a case of its own, and the tracks left loose beside subfolders make the case `<folder> · LOOSE TRACKS` | — |
 | Archive: play a track | click it in the album file's track list (the album plays from there) | — |
-| Archive: play albums without their instrumentals (Instrumental, Off Vocal, Inst., Karaoke, カラオケ, 伴奏 …) | right-click › `Play albums without instrumentals`; the album file shows the ones left out greyed, and a track you click by name still plays | — |
+| Archive: play albums without their instrumentals (Instrumental, Off Vocal, Inst., Karaoke …) | right-click › `Play albums without instrumentals`; the album file shows the ones left out greyed, and a track you click by name still plays | — |
 | Playlists: remove the instrumentals | right-click the playlist in the manager › `Remove instrumentals (N)`; *Edit › Undo* puts them back | — |
 | Archive: every track of the album, with ratings, without opening a playlist | the album file's second page: the two dots at its bottom, `+ N MORE · ALL TRACKS`, or right-click › `Album file: all tracks with ratings`; the wheel over it scrolls the list | `L` (Archive) |
 | Archive: who the artist is: picture, profile, biography, genres and related artists | the album file's third page `ARTIST` (the dots at its bottom, or `L` twice); `PLAY ARTIST` plays every album of the artist in the library | `L` (Archive) |
@@ -150,7 +150,7 @@ Running it again keeps the foobar2000 folder and installs the theme again.
 | Text size (8 – 15, any size: 10 is 100 %), Archive array scale (80 – 130 %), inspection size (100 – 150 %) | `SIZE` (type a number, or − / +, the wheel, `↑` `↓`), `ARRAY` and `INSPECT` under `DISPLAY` in `06 STYLE`, or `MENU › Audio Archive › Text size` (its steps) / `Archive array scale` / `Inspection size` | — |
 | Archive floor: the page colour, a rendered lab deck under the shelves, or REAL STYLE (the Archive as one rendered scene on a walnut desk, always with the FROST case) | `FLOOR` under `DISPLAY` in `06 STYLE`, or `MENU › Audio Archive › Archive floor` | — |
 | Width of the side columns: Playlists' list and card, Lyrics' left column and card, the Archive's album file | drag the column's edge (the cursor turns to ↔); a double-click on the edge gives back the width it came with | — |
-| Interface language: English, 简体中文, 繁體中文, 日本語, 한국어, Français, Deutsch (default: Windows' display language) | `MENU › Audio Archive › Language · 语言 · 語言 · 言語 · 언어 · Langue · Sprache` | — |
+| Interface language: English, Simplified and Traditional Chinese, Japanese, Korean, French and German (default: Windows' display language) | `MENU › Audio Archive › Language` | — |
 
 The theme starts dark, with the ARCHIVE colour scheme and the WHITE case skin, in Windows' display language. Its
 settings are kept in `<profile>\audio-archive-settings.json` as well as in the layout, so running a newer `install.cmd`
@@ -256,7 +256,7 @@ the source is named and linked; NetEase Cloud Music's introduction when there is
 comes from [Deezer](https://www.deezer.com) or NetEase Cloud Music (the artist's name is sent to both; the album's own
 cover is shown until it arrives, or when neither has one, and a free [Wikimedia Commons](https://commons.wikimedia.org)
 picture is the last resort), and the related artists come from [ListenBrainz](https://listenbrainz.org) (listened to
-by the same people). A collaboration ("A / B", "A、B", "A feat. B") that no service knows as one artist gets the file
+by the same people). A collaboration ("A / B", "A, B", "A feat. B") that no service knows as one artist gets the file
 of the first artist named. A file is kept in `<profile>\audio-archive-cache\artists\` and looked up again after 30
 days. A text file `artist.txt` or a picture `artist.jpg` / `artist.png` beside the album's files is shown instead of
 the biography or the picture.
@@ -295,7 +295,7 @@ the corner it snaps to. A double-click, `⤢` or `M` returns to the full window.
 the `×` on a saved one deletes it).
 
 **Character packs.** The first section of `PRESETS`, `CHARACTER PACKS`, offers fan-made looks built around one
-character; the first is SWEETPIE (小刻 from *Arknights: Endfield*). Packs are not part of the theme's download: a card
+character; the first is SWEETPIE (Xiaoke from *Arknights: Endfield*). Packs are not part of the theme's download: a card
 reads `DOWNLOAD · size`, and a click downloads that one pack from this repository's releases, checks it against its
 SHA-256, puts it in `<profile>\audio-archive-packs\` (outside the theme folder, so updates keep it) and applies it. A
 pack changes more than a preset: its own colour scheme, case (in the ROOM too), title tag and intro film, the button
@@ -413,7 +413,7 @@ rendered in [Blender](https://www.blender.org), partly with materials from third
 their licences.
 
 The character pack SWEETPIE is downloaded separately and is not part of the theme. It uses material from
-[*Arknights: Endfield*](https://endfield.gryphline.com/) (明日方舟：终末地, [中文官网](https://endfield.hypergryph.com/)) by
-[Hypergryph](https://www.hypergryph.com/) (鹰角网络): the character 小刻, her art, her honey waffles and her three-headed
+[*Arknights: Endfield*](https://endfield.gryphline.com/) by
+[Hypergryph](https://www.hypergryph.com/): the character Xiaoke, her art, her honey waffles and her three-headed
 dog. It is a free, non-commercial fan work; the material belongs to Hypergryph, and the pack will be taken down at
 their request.

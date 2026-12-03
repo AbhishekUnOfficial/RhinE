@@ -3,8 +3,6 @@
 *A foobar2000 theme.*
 
 **[Installation](INSTALL.md)** · [Guide](GUIDE.md) · [Changelog](CHANGELOG.md)
-<br>
-**[安装指南](安装指南.md)** · [其他信息](其他信息.md) · [更新日志](CHANGELOG.md)
 
 An archive terminal for listening: Swiss typography, a monochrome palette with one accent colour, and a sci-fi layer.
 Your albums stand as rendered specimen cases on shelves, a Möbius signal ring pulses with the music, and synced lyrics
@@ -55,7 +53,7 @@ Windows 10 or 11 (64-bit), foobar2000 v2 (64-bit), [Columns UI](https://github.c
 ## Install
 
 Download the portable bundle from [Releases](https://github.com/ericzhang12111-cell/RhinE/releases) and double-click
-`Setup 一键安装.cmd`, or download the theme and double-click `install.cmd`. Step by step: **[INSTALL.md](INSTALL.md)**.
+`Setup.cmd`, or download the theme and double-click `install.cmd`. Step by step: **[INSTALL.md](INSTALL.md)**.
 
 Keys, settings, how each view works, troubleshooting and known limits: **[GUIDE.md](GUIDE.md)**.
 
@@ -65,14 +63,14 @@ The theme is MIT-licensed ([LICENSE](LICENSE)). [Geist Mono](https://github.com/
 [Oxanium](https://github.com/sevmeyer/oxanium) and [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) are under the
 SIL Open Font License 1.1. Built on [foobar2000](https://www.foobar2000.org),
 [Columns UI](https://github.com/reupen/columns_ui) and [JSplitter](https://github.com/dima-lur/jsplitter); online
-lyrics from [LRCLIB](https://lrclib.net); artist files from MusicBrainz, Wikipedia and ListenBrainz. The 3D art was rendered in [Blender](https://www.blender.org). The character pack SWEETPIE (a separate download) uses material from [*Arknights: Endfield*](https://endfield.gryphline.com/) (明日方舟：终末地) by [Hypergryph](https://www.hypergryph.com/) (鹰角网络), as a free fan work. Full credits:
+lyrics from [LRCLIB](https://lrclib.net); artist files from MusicBrainz, Wikipedia and ListenBrainz. The 3D art was rendered in [Blender](https://www.blender.org). The character pack SWEETPIE (a separate download) uses material from [*Arknights: Endfield*](https://endfield.gryphline.com/) by [Hypergryph](https://www.hypergryph.com/), as a free fan work. Full credits:
 [GUIDE.md](GUIDE.md#credits-and-licence).
 
 #### Special Thanks
 
-- 路北路陈 (LuBeiLuChen) https://space.bilibili.com/40238601 | RhineLabUI project: https://github.com/LBEILC/RhineLabUI (its archive case model, MIT, is rendered for the artist file)
-- Ronald没有魔杖 (Ronald Has No Wand) https://space.bilibili.com/171289190 | RhineLabUI-Music-Demo project: https://github.com/RonaldDeng/Rhine-Music-Demo
-- Original Arknights PV: 《明日方舟》特别映像 [莱茵生命：访问]: bilibili.com/video/BV1rr4y1b7sz/
+- LuBeiLuChen https://space.bilibili.com/40238601 | RhineLabUI project: https://github.com/LBEILC/RhineLabUI (its archive case model, MIT, is rendered for the artist file)
+- Ronald Has No Wand https://space.bilibili.com/171289190 | RhineLabUI-Music-Demo project: https://github.com/RonaldDeng/Rhine-Music-Demo
+- Original Arknights PV: *Arknights* special video [Rhine Lab: Access]: bilibili.com/video/BV1rr4y1b7sz/
 
 #### Contributors
 

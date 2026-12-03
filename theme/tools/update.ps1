@@ -21,14 +21,12 @@
 param([Parameter(Mandatory)][string]$Foobar, [switch]$Yes, [switch]$Full, [switch]$Force,
       [string]$Repo = 'ericzhang12111-cell/RhinE')
 $ErrorActionPreference = 'Stop'
-$zh = (Get-UICulture).Name -like 'zh*'
-function T($en, $cn) { if ($zh) { $cn } else { $en } }
 function Say($msg, $colour = 'Gray') { Write-Host $msg -ForegroundColor $colour }
 function Can-Prompt { try { [Environment]::UserInteractive -and -not [Console]::IsInputRedirected } catch { $false } }
-function Done($code) { if ((-not $Yes -or $code -ne 0) -and (Can-Prompt)) { Write-Host ''; Read-Host (T 'Press Enter to close' '按回车键关闭') | Out-Null }; exit $code }
+function Done($code) { if ((-not $Yes -or $code -ne 0) -and (Can-Prompt)) { Write-Host ''; Read-Host 'Press Enter to close' | Out-Null }; exit $code }
 function Fail($msg) {
     Say "update: $msg" Red
-    Say (T "You can also update by hand: https://github.com/$Repo/releases" "也可以手动更新：https://github.com/$Repo/releases") Yellow
+    Say "You can also update by hand: https://github.com/$Repo/releases" Yellow
     Done 1
 }
 
@@ -70,30 +68,30 @@ function Get-Version($s) { try { [version]([string]$s).Trim() } catch { [version
 
 # ------------------------------------------------------------------------------------------------------- what is new
 $exe = Join-Path $Foobar 'foobar2000.exe'
-if (-not (Test-Path $exe)) { Fail (T "no foobar2000.exe in '$Foobar'" "'$Foobar' 中没有 foobar2000.exe") }
+if (-not (Test-Path $exe)) { Fail "no foobar2000.exe in '$Foobar'" }
 $Foobar = Split-Path (Resolve-Path $exe).Path
 $profileDir = if (Test-Path (Join-Path $Foobar 'portable_mode_enabled')) { Join-Path $Foobar 'profile' } else { Join-Path $env:APPDATA 'foobar2000-v2' }
 $target = Join-Path $profileDir 'themes\audio-archive'
 $installed = if (Test-Path (Join-Path $target 'VERSION')) { Get-Version (Get-Content (Join-Path $target 'VERSION') -Raw) } else { [version]'0.0' }
 
-Say (T 'Looking for the latest version...' '正在查找最新版本...')
+Say 'Looking for the latest version...'
 $latestText = Get-RepoText 'theme/update/latest.json' 'main'
-if (-not $latestText) { Fail (T 'could not reach GitHub or jsDelivr.' '无法连接 GitHub 或 jsDelivr。') }
+if (-not $latestText) { Fail 'could not reach GitHub or jsDelivr.' }
 $latest = $latestText | ConvertFrom-Json
 $new = Get-Version $latest.version
 Say ("RhinE {0} → {1}" -f $installed, $new) White
-if ($new -le $installed -and -not $Force) { Say (T 'You have the latest version.' '已经是最新版本。') Green; Done 0 }
-$notes = if ($zh -and $latest.notes.zh) { $latest.notes.zh } else { $latest.notes.en }
+if ($new -le $installed -and -not $Force) { Say 'You have the latest version.' Green; Done 0 }
+$notes = $latest.notes.en
 foreach ($n in @($notes)) { Say "  · $n" }
 if (-not $Yes) {
-    $a = Read-Host (T 'Update now? foobar2000 will close and start again [Y/n]' '现在更新吗？foobar2000 会关闭后重新启动 [Y/n]（回车 = 是）')
-    if ($a -and $a -notmatch '^(y|yes|是)$') { Done 1 }
+    $a = Read-Host 'Update now? foobar2000 will close and start again [Y/n]'
+    if ($a -and $a -notmatch '^(y|yes)$') { Done 1 }
 }
 
 # --------------------------------------------------------------------------------------------- the new theme, staged
 $tag = $latest.tag
 $filesText = Get-RepoText 'theme/update/files.json' $tag
-if (-not $filesText) { Fail (T 'could not read the list of files.' '无法读取文件列表。') }
+if (-not $filesText) { Fail 'could not read the list of files.' }
 $list = $filesText | ConvertFrom-Json
 $stage = Join-Path $work "audio-archive-$($latest.version)"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
@@ -102,7 +100,7 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 # each entry: path in the theme, path in the repository, size, SHA-256 as shipped in the zip, SHA-256 in the repository
 $get = [Collections.Generic.List[object]]::new()
 $need = 0L
-Say (T 'Comparing with the installed theme...' '正在与已安装的主题比较...')
+Say 'Comparing with the installed theme...'
 foreach ($f in $list.files) {
     $path, $repoPath, $size, $sha, $rsha = $f
     if (-not $rsha) { $rsha = $sha }
@@ -123,7 +121,7 @@ foreach ($f in $list.files) {
 function Get-Zip {
     $zip = $list.zip
     $file = Join-Path $work $zip.name
-    Say (T ("downloading {0} ({1:N0} MB)..." -f $zip.name, ($zip.size / 1MB)) ("正在下载 {0}（{1:N0} MB）..." -f $zip.name, ($zip.size / 1MB)))
+    Say ("downloading {0} ({1:N0} MB)..." -f $zip.name, ($zip.size / 1MB))
     try { $wc.DownloadFile("$rel/$Repo/releases/download/$tag/$($zip.name)", $file) } catch { return $false }
     if ((Get-Sha256 $file) -ne $zip.sha256) { return $false }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -137,7 +135,7 @@ function Get-Zip {
 
 $useZip = $Full -or ($list.zip -and $need -gt 0.6 * [long]$list.zip.size)
 if (-not $useZip) {
-    Say (T ("{0} files changed, {1:N1} MB to download" -f $get.Count, ($need / 1MB)) ("有 {0} 个文件变化，需下载 {1:N1} MB" -f $get.Count, ($need / 1MB)))
+    Say ("{0} files changed, {1:N1} MB to download" -f $get.Count, ($need / 1MB))
     $i = 0
     foreach ($g in $get) {
         $i++
@@ -147,19 +145,19 @@ if (-not $useZip) {
         foreach ($u in Get-RepoUrls $g.Repo $tag) {
             try { $wc.DownloadFile($u, $g.Dest); $h = Get-Sha256 $g.Dest; if ($h -eq $g.Rsha -or $h -eq $g.Sha) { $ok = $true; break } } catch { }
         }
-        if (-not $ok) { Say (T "could not download $($g.Path); trying the release zip" "无法下载 $($g.Path)，改为下载完整安装包") Yellow; $useZip = $true; break }
+        if (-not $ok) { Say "could not download $($g.Path); trying the release zip" Yellow; $useZip = $true; break }
     }
     Write-Progress -Activity 'RhinE' -Completed
 }
-if ($useZip -and -not (Get-Zip)) { Fail (T 'could not download the release zip.' '无法下载完整安装包。') }
+if ($useZip -and -not (Get-Zip)) { Fail 'could not download the release zip.' }
 
 # ----------------------------------------------------------------------------------------------------------- install
-if (-not (Test-Path (Join-Path $stage 'install.ps1'))) { Fail (T 'the downloaded theme is incomplete.' '下载的主题不完整。') }
-Say (T 'Installing...' '正在安装...') White
+if (-not (Test-Path (Join-Path $stage 'install.ps1'))) { Fail 'the downloaded theme is incomplete.' }
+Say 'Installing...' White
 $env:PSModulePath = $null
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stage 'install.ps1') -Foobar $Foobar -Yes
 $code = $LASTEXITCODE
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
-if ($code -ne 0) { Fail (T 'the installer stopped (see above).' '安装程序未完成（见上方信息）。') }
-Say (T "Updated to RhinE $($latest.version)." "已更新到 RhinE $($latest.version)。") Green
+if ($code -ne 0) { Fail 'the installer stopped (see above).' }
+Say "Updated to RhinE $($latest.version)." Green
 Start-Sleep -Seconds 3

@@ -25,8 +25,7 @@
     6. selects Columns UI as the user interface
     7. starts foobar2000 and imports the theme's Columns UI layout
 
-  Works with Windows PowerShell 5.1 and PowerShell 7. Uses Windows' own SQLite (winsqlite3.dll). Messages are in
-  Chinese on a Chinese Windows, English otherwise.
+  Works with Windows PowerShell 5.1 and PowerShell 7. Uses Windows' own SQLite (winsqlite3.dll).
 #>
 param([string]$Foobar, [switch]$NoFonts, [switch]$NoStart, [switch]$Yes, [string]$ComponentDir)
 $ErrorActionPreference = 'Stop'
@@ -47,14 +46,12 @@ $Components = @(
        Sha256 = 'e896a5bea2881d307f13e771e51cdc0c98341d6c0a2a3800da897dba84242f00' }
 )
 
-$zh = (Get-UICulture).Name -like 'zh*'
-function T($en, $cn) { if ($zh) { $cn } else { $en } }
 function Fail($msg) { Write-Host "install: $msg" -ForegroundColor Red; exit 1 }
 function Say($msg) { Write-Host $msg }
 function Ask($question) {
     if ($Yes) { return $true }
-    $a = Read-Host "$question $(T '[Y/n]' '[Y/n]（回车 = 是）')"
-    return -not $a -or $a -match '^(y|yes|是)$'
+    $a = Read-Host "$question [Y/n]"
+    return -not $a -or $a -match '^(y|yes)$'
 }
 
 Add-Type -Namespace AudioArchive -Name Win -MemberDefinition @'
@@ -132,33 +129,32 @@ if (-not $Foobar) {
     if ($found.Count -eq 1) {
         $Foobar = $found[0]
     } elseif ($found.Count -gt 1 -and -not $Yes) {
-        Say (T 'Found more than one foobar2000:' '找到多个 foobar2000：')
+        Say 'Found more than one foobar2000:'
         for ($i = 0; $i -lt $found.Count; $i++) { Say "  $($i + 1). $($found[$i])" }
-        $n = Read-Host (T "Which one? (1-$($found.Count))" "安装到哪一个？（1-$($found.Count)）")
-        if ($n -notmatch '^\d+$' -or [int]$n -lt 1 -or [int]$n -gt $found.Count) { Fail (T 'no foobar2000 chosen' '没有选择 foobar2000') }
+        $n = Read-Host "Which one? (1-$($found.Count))"
+        if ($n -notmatch '^\d+$' -or [int]$n -lt 1 -or [int]$n -gt $found.Count) { Fail 'no foobar2000 chosen' }
         $Foobar = $found[[int]$n - 1]
     } elseif ($found.Count -gt 1) {
         $Foobar = $found[0]
     } else {
-        Say (T 'foobar2000 (64-bit) was not found. Choose the folder that contains foobar2000.exe.' '没有找到 64 位 foobar2000。请选择 foobar2000.exe 所在的文件夹。')
+        Say 'foobar2000 (64-bit) was not found. Choose the folder that contains foobar2000.exe.'
         Add-Type -AssemblyName System.Windows.Forms
         $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-        $dlg.Description = T 'The folder that contains foobar2000.exe' 'foobar2000.exe 所在的文件夹'
-        if ($dlg.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { Fail (T 'no folder chosen' '没有选择文件夹') }
+        $dlg.Description = 'The folder that contains foobar2000.exe'
+        if ($dlg.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { Fail 'no folder chosen' }
         $Foobar = $dlg.SelectedPath
     }
 }
 
 # ------------------------------------------------------------------------------------------------------------- checks
 $exe = Join-Path $Foobar 'foobar2000.exe'
-if (-not (Test-Path $exe)) { Fail (T "no foobar2000.exe in '$Foobar'" "'$Foobar' 中没有 foobar2000.exe") }
+if (-not (Test-Path $exe)) { Fail "no foobar2000.exe in '$Foobar'" }
 $exe = (Resolve-Path $exe).Path
 $Foobar = Split-Path $exe
-Say (T "foobar2000: $Foobar" "foobar2000：$Foobar")
+Say "foobar2000: $Foobar"
 # the theme needs the 64-bit foobar2000 (the 32-bit build shows a black window)
 if (-not (Test-X64 $exe)) {
-    Fail (T "'$exe' is the 32-bit foobar2000. Install the 64-bit foobar2000 v2 and run this again with its folder." `
-            "'$exe' 是 32 位的 foobar2000。请安装 64 位 foobar2000 v2，再对它运行本安装程序。")
+    Fail "'$exe' is the 32-bit foobar2000. Install the 64-bit foobar2000 v2 and run this again with its folder."
 }
 $portable = Test-Path (Join-Path $Foobar 'portable_mode_enabled')
 $profileDir = if ($portable) { Join-Path $Foobar 'profile' } else { Join-Path $env:APPDATA 'foobar2000-v2' }
@@ -168,18 +164,18 @@ $source = $PSScriptRoot
 $target = Join-Path $profileDir "themes\$Name"
 foreach ($part in 'js', 'tokens', 'columns', 'assets', 'columns\audio-archive.fcl') {
     if (-not (Test-Path (Join-Path $source $part))) {
-        Fail (T "the theme folder is incomplete: '$part' is missing next to install.ps1 (unzip the whole download first)" "主题文件夹不完整：install.ps1 旁边缺少 '$part'（请先完整解压下载的文件）")
+        Fail "the theme folder is incomplete: '$part' is missing next to install.ps1 (unzip the whole download first)"
     }
 }
 
 if (Get-Running $exe) {
-    if (-not (Ask (T 'foobar2000 is running. Close it now?' 'foobar2000 正在运行。现在关闭它吗？'))) { Fail (T 'close foobar2000 and run this again.' '请关闭 foobar2000 后重新运行。') }
-    if (-not (Stop-Foobar $exe)) { Fail (T 'foobar2000 did not close (a dialog may be open). Close it and run this again.' 'foobar2000 没有关闭（可能有对话框开着）。请手动关闭后重新运行。') }
+    if (-not (Ask 'foobar2000 is running. Close it now?')) { Fail 'close foobar2000 and run this again.' }
+    if (-not (Stop-Foobar $exe)) { Fail 'foobar2000 did not close (a dialog may be open). Close it and run this again.' }
 }
 
 # a foobar2000 that has never run has no configuration yet: start it once, then close it
 if (-not (Test-Path $config)) {
-    Say (T 'Starting foobar2000 once to create its settings...' '首次启动 foobar2000 以创建它的设置……')
+    Say 'Starting foobar2000 once to create its settings...'
     $first = Start-Process -FilePath $exe -PassThru
     for ($i = 0; $i -lt 80; $i++) {
         Start-Sleep -Milliseconds 250
@@ -188,7 +184,7 @@ if (-not (Test-Path $config)) {
     }
     Start-Sleep -Seconds 2
     [void](Stop-Foobar $exe)
-    if (-not (Test-Path $config)) { Fail (T "no foobar2000 v2 configuration at '$profileDir'. Start foobar2000 once, close it and run this again." "'$profileDir' 中没有 foobar2000 v2 的配置。请先启动一次 foobar2000 并关闭，再重新运行。") }
+    if (-not (Test-Path $config)) { Fail "no foobar2000 v2 configuration at '$profileDir'. Start foobar2000 once, close it and run this again." }
 }
 
 # ---------------------------------------------------------------------------------------------------------- components
@@ -227,23 +223,22 @@ foreach ($c in $Components) {
     if (Test-Component $c.Folder) { continue }
     $package = $lookIn | ForEach-Object { Join-Path $_ $c.File } | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $package) {
-        if (-not (Ask (T "$($c.Name) is not installed. Download it from its official GitHub release now?" "没有安装 $($c.Name)。现在从它的 GitHub 官方发布页下载吗？"))) {
-            Fail (T "install $($c.Name) first ($($c.Url))" "请先安装 $($c.Name)（$($c.Url)）")
+        if (-not (Ask "$($c.Name) is not installed. Download it from its official GitHub release now?")) {
+            Fail "install $($c.Name) first ($($c.Url))"
         }
         $package = Join-Path ([IO.Path]::GetTempPath()) $c.File
-        Say (T "downloading $($c.Name)..." "正在下载 $($c.Name)……")
+        Say "downloading $($c.Name)..."
         try {
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
             $ProgressPreference = 'SilentlyContinue'
             Invoke-WebRequest -Uri $c.Url -OutFile $package -UseBasicParsing
         } catch {
-            Fail (T "could not download $($c.Name). Download it in a browser from`n  $($c.Url)`nput the file into '$PSScriptRoot' and run this again." `
-                    "无法下载 $($c.Name)。请用浏览器从`n  $($c.Url)`n下载，把文件放进 '$PSScriptRoot' 后重新运行。")
+            Fail "could not download $($c.Name). Download it in a browser from`n  $($c.Url)`nput the file into '$PSScriptRoot' and run this again."
         }
     }
-    if ((Get-Sha256 $package) -ne $c.Sha256) { Fail (T "'$package' is not the expected $($c.Name) package (SHA-256 differs)" "'$package' 不是预期的 $($c.Name) 安装包（SHA-256 不符）") }
+    if ((Get-Sha256 $package) -ne $c.Sha256) { Fail "'$package' is not the expected $($c.Name) package (SHA-256 differs)" }
     Install-Component $c $package
-    Say (T "installed $($c.Name)" "已安装 $($c.Name)")
+    Say "installed $($c.Name)"
 }
 
 
@@ -252,7 +247,7 @@ $backup = Join-Path $profileDir ("$Name-backup\" + (Get-Date -Format 'yyyyMMdd-H
 New-Item -ItemType Directory -Force $backup | Out-Null
 Copy-Item $config $backup
 if (Test-Path (Join-Path $profileDir 'configuration')) { Copy-Item (Join-Path $profileDir 'configuration') $backup -Recurse }
-Say (T "backed up the configuration to $backup" "已备份配置到 $backup")
+Say "backed up the configuration to $backup"
 
 # ---------------------------------------------------------------------------------------------------------- copy files
 # a development checkout may link <profile>\themes\audio-archive to this folder; then there is nothing to copy
@@ -263,7 +258,7 @@ if ($linked) {
 } else {
     if ($item) {
         # only ever replace a previous copy of this theme
-        if (-not (Test-Path (Join-Path $target 'tokens\tokens.json'))) { Fail (T "'$target' exists but is not this theme; move it away and run this again" "'$target' 已存在但不是本主题；请移走它后重新运行") }
+        if (-not (Test-Path (Join-Path $target 'tokens\tokens.json'))) { Fail "'$target' exists but is not this theme; move it away and run this again" }
         Remove-Item $target -Recurse -Force
     }
     New-Item -ItemType Directory -Force $target | Out-Null
@@ -275,7 +270,7 @@ if ($linked) {
     foreach ($tool in 'update.ps1', 'window.ps1', 'online.ps1', 'pack.ps1') {
         if (Test-Path (Join-Path $source "tools\$tool")) { Copy-Item (Join-Path $source "tools\$tool") (Join-Path $target 'tools') }
     }
-    Say (T "copied the theme to $target" "已复制主题到 $target")
+    Say "copied the theme to $target"
 }
 
 # --------------------------------------------------------------------------------------------------------------- fonts
@@ -332,7 +327,7 @@ try {
     $blob = [BitConverter]::GetBytes([uint32]$known.Count) + ($known | ForEach-Object { $_.ToByteArray() })
     [void](Invoke-Blob $db $set $KnownUiKey ([byte[]]$blob))
 } finally { [void][AudioArchive.Sqlite]::sqlite3_close($db) }
-Say (T 'selected Columns UI as the user interface' '已选择 Columns UI 作为界面')
+Say 'selected Columns UI as the user interface'
 
 # -------------------------------------------------------------------------------------------- start and import layout
 $layout = Join-Path $target 'columns\audio-archive.fcl'
@@ -353,5 +348,5 @@ if ($NoStart) {
         # once the main window has been up for a while without the dialog, Columns UI has run before
         if ($titles.Values -contains 'foobar2000') { if ($mainUp -and $i -ge 20) { break }; $mainUp = $true }
     }
-    Say (T 'Done. foobar2000 is starting with the theme.' '完成。foobar2000 正在以本主题启动。')
+    Say 'Done. foobar2000 is starting with the theme.'
 }

@@ -1,6 +1,6 @@
 # Installing RhinE — An Audio Archive
 
-[中文安装指南](安装指南.md) · Everything else (features, controls, how it works): [GUIDE.md](GUIDE.md)
+Everything else (features, controls, how it works): [GUIDE.md](GUIDE.md)
 
 Video guides: [YouTube playlist](https://www.youtube.com/playlist?list=PLYhA3n8CTLnA)
 
@@ -13,14 +13,14 @@ A complete foobar2000 with the theme, in one folder. It does not touch an instal
 
 1. Download **`RhinE-1.7.2-portable.zip`** from [Releases](https://github.com/ericzhang12111-cell/RhinE/releases).
 2. Unzip it: right-click › *Extract All*.
-3. Open the extracted folder and double-click **`Setup 一键安装.cmd`**.
+3. Open the extracted folder and double-click **`Setup.cmd`**.
    If Windows asks whether to run it, choose *Run* (or *More info › Run anyway*).
 4. Wait about 10 seconds. foobar2000 opens with the theme.
 
 From then on, start it with **`RhinE (foobar2000)`** in the same folder. You can move the whole folder anywhere.
 
 The setup needs the internet once, to download JSplitter from its GitHub page. If that fails, it shows the link: download
-the file in your browser, put it in the `setup` folder and double-click `Setup 一键安装.cmd` again.
+the file in your browser, put it in the `setup` folder and double-click `Setup.cmd` again.
 
 ## B. Into your own foobar2000
 
@@ -49,7 +49,7 @@ then *Update to … now*. foobar2000 closes, the new version is put in, and foob
 
 **From 1.2 or older, once by hand:** download the new version and do the same steps as above. You do not need to remove
 the old version first. With the portable bundle, unzip the new bundle and copy its `audio-archive-…` folder into your
-RhinE folder, then double-click `Setup 一键安装.cmd` there.
+RhinE folder, then double-click `Setup.cmd` there.
 
 Coming from another foobar2000 theme? Nothing to remove first: the installer backs up your current setup, and
 uninstalling brings it back.
