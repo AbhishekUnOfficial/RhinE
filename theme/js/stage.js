@@ -10,7 +10,8 @@
 //          a line index on the right (one mark per lyric line, the current one orange)
 //   right  signal profile card, as tall as the view (the Playlists view's card, ending in QUEUE / NEXT)
 // The left column and the card are cached as bitmaps and rebuilt only when their content changes; while music plays the
-// view repaints ten times a second (and every frame while lines scroll); nothing runs while paused, stopped or hidden.
+// view repaints ten times a second (and every frame while lines scroll, or just the line being sung and the karaoke rule
+// under it); nothing runs while paused, stopped or hidden.
 
 include(fb.ProfilePath + "themes\\audio-archive\\js\\lib\\core.js");
 for (const f of ["emblem", "audio", "ring", "lyrics", "translate", "roman", "waveform", "artist", "album", "playlists", "nowplaying", "library", "online", "onlarchive", "operator"]) include(fb.ProfilePath + `themes\\audio-archive\\js\\lib\\${f}.js`);
@@ -211,7 +212,7 @@ FAV_LISTENERS.push(() => {
 onMessage("fav-playlist", () => { favPlaylist(libHandles); send("view", "playlists"); });
 
 // ----------------------------------------------------------------------------------------------- animation clock
-let lastPaint = 0, lastLeft = 0, alertShown = false, lyrBar = null, specRect = null, LEFT_SPEC = null;   // lyrBar: the karaoke rule's rect, repainted every frame
+let lastPaint = 0, lastLeft = 0, alertShown = false, lyrBar = null, lyrWords = null, specRect = null, LEFT_SPEC = null;   // lyrBar: the karaoke rule's rect; lyrWords: the line being sung — both repainted every frame
 const visible = () => (STATE.view === "lyrics" || STATE.view === "signal" || STATE.mini) && W > 0;
 const clock = Clock((dt, now) => {
     if (W <= 0) return false;
@@ -247,7 +248,7 @@ const clock = Clock((dt, now) => {
     if (T.title && !scrambleDone(T.title)) { anim = true; dirty.card = true; }
     if (playing && now - lastLeft > 250) { lastLeft = now; dirty.left = true; }
     if (anim || ((playing || alertShown) && now - lastPaint > 100)) { lastPaint = now; window.Repaint(); }
-    else if (playing && (lyrBar || specRect)) { if (lyrBar) window.RepaintRect(...lyrBar); if (specRect) window.RepaintRect(...specRect); }
+    else if (playing && (lyrBar || lyrWords || specRect)) { if (lyrBar) window.RepaintRect(...lyrBar); if (lyrWords) window.RepaintRect(...lyrWords); if (specRect) window.RepaintRect(...specRect); }
     return anim || playing || alertShown || (LYR_SCROLL.n !== 0 && lyrSynced());
 });
 let arrayScaleWas = STATE.arrayScale;
@@ -781,6 +782,7 @@ function drawLyrics(gr, g) {
     // the current line on two lines pushes the ones after it down
     const curFit = cur ? lyricFit(gr, cur.a || cur.b, 30, 22, 2, 700, g.cw, 3, 18) : null, extra = curFit ? (curFit.lines.length - 1) * curFit.lh : 0;
     lyrBar = null;
+    lyrWords = null;
     // under the LYRICS MONITOR head and its SOURCE switch (whose plate ends at 72 dp); on a short window the lines that
     // come near the edges fade out there, and a row can be hit only where it shows
     const top = dp(76), bot = H - dp(70);
@@ -803,6 +805,11 @@ function drawLyrics(gr, g) {
             const fa = curFit.f, nextT = L[i + 1] ? L[i + 1].t : line.t + 8;
             if (!(line.w && !scrolled && drawFitWords(gr, curFit, line.a || line.b, line.w, C.fg, C.accent, el, nextT, left, y - dp(1) + extra / 2, g.cw)))
                 drawFit(gr, curFit, scrolled ? C["fg-soft"] : C.fg, left, y - dp(1) + extra / 2, g.cw);
+            // the word fill moves with every frame, not with the ten full repaints a second: this line is repainted on its own
+            else {
+                const th = curFit.lh * curFit.lines.length + dp(10), ty = y - dp(1) + extra / 2 - th / 2;
+                lyrWords = [Math.floor(left) - dp(4), Math.floor(ty), Math.ceil(g.cw) + dp(8), Math.ceil(th)];
+            }
             if (hasRo) { text(gr, line.r, 13, 400, C["fg-soft"], left, y + dp(22) + extra, g.cw, dp(22), 1); }
             let sy = y + dp(22 + 22 * hasRo) + extra;
             if (hasTr) { text(gr, line.b.toUpperCase(), 13, 500, C["fg-soft"], left, sy, g.cw, dp(22), 1); sy += dp(22); }
