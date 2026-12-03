@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 // Synced lyrics: an .lrc file next to the track (same name) or an embedded LYRICS / SYNCEDLYRICS /
 // UNSYNCEDLYRICS tag that contains LRC time stamps; failing both, LRCLIB (lrclib.net, an open database of synced
 // lyrics) when the lyrics source asks for it (lib/bus.js lyrLrclib: AUTO or LRCLIB). Two lines with the same time stamp
@@ -17,18 +17,41 @@ function parseLrc(text) {
             stamps.push(+m[1] * 60 + parseFloat(m[2].replace(":", ".")));
             rest = rest.slice(m[0].length);
         }
-        // enhanced (A2) LRC times each word as well: [00:12.34]<00:12.34>Hello <00:12.56>world. The word stamps are
-        // dropped (the view follows lines), or they would be drawn as text
-        rest = rest.replace(/<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/g, "").replace(/\s{2,}/g, " ").trim();
+        // enhanced (A2) LRC times each word as well: [00:12.34]<00:12.34>Hello <00:12.56>world. Each stamp times the
+        // text after it; the words are kept for the view and the stamps are dropped from the text. Back-stamped files
+        // (text before the stamp) leave the words before their first stamp untimed, as there is no time to give them.
+        const words = [];
+        let text = "", last = 0, at = null, wm;
+        const wstamp = /<(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)>/g;
+        while ((wm = wstamp.exec(rest))) {
+            const seg = rest.slice(last, wm.index);
+            last = wm.index + wm[0].length;
+            if (seg) {
+                if (at != null && seg.trim()) words.push({ t: at, x: seg.trim() });
+                text += seg;
+            }
+            at = +wm[1] * 60 + parseFloat(wm[2].replace(":", "."));
+        }
+        const tail = rest.slice(last);
+        if (tail) {
+            if (at != null && tail.trim()) words.push({ t: at, x: tail.trim() });
+            text += tail;
+        }
+        rest = text.replace(/\s{2,}/g, " ").trim();
         if (!stamps.length) continue;
         for (const t of stamps) {
             const key = Math.round(t * 100);
             if (!byTime.has(key)) byTime.set(key, []);
-            byTime.get(key).push(rest);
+            byTime.get(key).push({ text: rest, words });
         }
     }
     const lines = [...byTime.entries()].sort((x, y) => x[0] - y[0])
-        .map(([k, texts]) => ({ t: Math.max(0, k / 100 - offset), a: texts[0] || "", b: texts[1] || "" }))
+        .map(([k, texts]) => {
+            const line = { t: Math.max(0, k / 100 - offset), a: texts[0].text || "", b: texts[1] ? texts[1].text : "" };
+            const w = texts[0].words;
+            if (w.length) line.w = w.map(v => ({ t: Math.max(0, v.t - offset), x: v.x }));
+            return line;
+        })
         .filter(l => l.a || l.b);
     return lines.length ? lines : null;
 }

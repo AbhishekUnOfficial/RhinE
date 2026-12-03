@@ -719,6 +719,34 @@ function drawFit(gr, fit, colour, x, cy, w) {
     fit.lines.forEach((t, j) => gr.DrawText(t, fit.f, colour, x - dp(8), y0 + j * fit.lh, w + dp(16), fit.lh, j === n - 1 ? DT_CENTER_SINGLE | DT_ELLIPSIS : DT_CENTER_SINGLE));
 }
 
+// Word by word: the same fitted line, split where the words sung so far end and drawn in two runs (sung in `hl`, the
+// rest in `base`), so the size, the wrap and the centre stay exactly as drawFit leaves them. `words` are the enhanced
+// LRC word times ({ t, x }); false when the line cannot be laid out this way — the caller draws it as before.
+function drawFitWords(gr, fit, text, words, base, hl, el, x, cy, w) {
+    let at = 0, cut = 0;
+    for (const v of words) {
+        const i = text.indexOf(v.x, at);
+        if (i < 0) return false;
+        at = i + v.x.length;
+        if (v.t <= el) cut = at;
+    }
+    if (!cut) return false;
+    const n = fit.lines.length, y0 = Math.round(cy - n * fit.lh / 2);
+    let pos = 0;
+    for (let j = 0; j < n; j++) {
+        const t = fit.lines[j], start = text.indexOf(t, pos);
+        if (start < 0) return false;
+        pos = start + t.length;
+        const end = start + t.length, total = gr.CalcTextWidth(t, fit.f), left = x + (w - total) / 2, y = y0 + j * fit.lh;
+        const s = cut <= start ? 0 : cut >= end ? t.length : cut - start;
+        if (!s) { gr.DrawText(t, fit.f, base, x - dp(8), y, w + dp(16), fit.lh, j === n - 1 ? DT_CENTER_SINGLE | DT_ELLIPSIS : DT_CENTER_SINGLE); continue; }
+        const sw = gr.CalcTextWidth(t.slice(0, s), fit.f);
+        gr.DrawText(t.slice(0, s), fit.f, hl, left, y, total + dp(4), fit.lh, DT_SINGLE);
+        if (s < t.length) gr.DrawText(t.slice(s), fit.f, base, left + sw, y, total - sw + dp(4), fit.lh, DT_SINGLE | (j === n - 1 ? DT_ELLIPSIS : 0));
+    }
+    return true;
+}
+
 // the current line large in the middle with its translation under it; earlier lines above and later ones below, fading
 // with distance; the block slides up by one line when the next line starts
 function drawLyrics(gr, g) {
@@ -757,7 +785,8 @@ function drawLyrics(gr, g) {
         if (k === 0) {
             // the line shrinks (down to 22 dp) when it is wider than the column, then wraps onto a second line
             const fa = curFit.f;
-            drawFit(gr, curFit, scrolled ? C["fg-soft"] : C.fg, left, y - dp(1) + extra / 2, g.cw);
+            if (!(line.w && !scrolled && drawFitWords(gr, curFit, line.a || line.b, line.w, C.fg, C.accent, el, left, y - dp(1) + extra / 2, g.cw)))
+                drawFit(gr, curFit, scrolled ? C["fg-soft"] : C.fg, left, y - dp(1) + extra / 2, g.cw);
             if (hasRo) text(gr, line.r, 13, 400, C["fg-soft"], left, y + dp(22) + extra, g.cw, dp(22), 1);
             if (hasTr) text(gr, line.b.toUpperCase(), 13, 500, C["fg-soft"], left, y + dp(22 + 22 * hasRo) + extra, g.cw, dp(22), 1);
             const wa = Math.min(g.cw, Math.max(...curFit.lines.map(t => gr.CalcTextWidth(t, fa))));
