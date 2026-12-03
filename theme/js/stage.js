@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 // Stage: the full-width view panel shared by 01 · ARCHIVE (archive.js), 03 · LYRICS (this file) and 04 · SIGNAL
 // (signal.js). One panel for all three keeps the number of JSplitter child panels down (each costs ≈ 1 % of a CPU core
 // even when hidden).
@@ -843,7 +843,7 @@ function drawLyrics(gr, g) {
         }
         if (k === 0) {
             // the line shrinks (down to 22 dp) when it is wider than the column, then wraps onto a second line
-            const fa = curFit.f, nextT = L[i + 1] ? L[i + 1].t : line.t + 8;
+            const fa = curFit.f, nextT = line.end != null ? line.end : L[i + 1] ? L[i + 1].t : line.t + 8;
             // V1 to V2 (or back): the new line fades in over the first moments rather than snapping over the old voice
             const prv = L[i - 1], ho = cur.p && prv && prv.p && prv.p !== cur.p ? clamp((el - cur.t) / VOC_FADE, 0, 1) : 1;
             const baseCol = withAlpha(scrolled ? C["fg-soft"] : C.fg, ho), hlCol = withAlpha(C.accent, ho);
@@ -863,7 +863,7 @@ function drawLyrics(gr, g) {
             // karaoke rule under the line (and its translation): a hairline, filled in orange through the line's time
             const wb = hasTr ? gr.CalcTextWidth(line.b.toUpperCase(), fontFor(line.b, 13, 500)) : 0, wr = hasRo ? gr.CalcTextWidth(line.r, fontFor(line.r, 13, 400)) : 0;
             const rw = Math.min(g.cw - dp(40), Math.max(wa, wb, wr)), ry = Math.round(y + dp(30 + 22 * subs) + extra);
-            const next = L[i + 1] ? L[i + 1].t : line.t + 8, prog = clamp((el - line.t) / Math.max(.1, next - line.t), 0, 1);
+            const prog = clamp((el - line.t) / Math.max(.1, nextT - line.t), 0, 1);
             const rx = al === 0 ? cx - g.cw / 2 : al === 2 ? cx + g.cw / 2 - rw : cx - rw / 2;
             gr.FillSolidRect(rx, ry, rw, HAIR, C.hair);
             if (!scrolled) {

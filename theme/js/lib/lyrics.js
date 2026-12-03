@@ -5,6 +5,25 @@
 // are the original and its translation.
 // Result: { lines: [{ t, a, b }], source: "LRC" | "TAG" | "LRCLIB", langs: 1 | 2 } or null.
 
+// Word LRC: each word carries its own [mm:ss.xx] stamp inside the line ("[00:10.97]If [00:12.10]there's"), and a stamp
+// with no word after it is where the line ends. Returns the words, the line text without the stamps, and that end.
+function wordStamps(text, t0) {
+    const re = /\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]/g, words = [];
+    let out = "", last = 0, at = t0, m, end = null;
+    while ((m = re.exec(text))) {
+        const seg = text.slice(last, m.index);
+        out += seg;
+        if (seg.trim()) { words.push({ t: at, x: seg.trim() }); end = null; }
+        at = +m[1] * 60 + parseFloat(m[2].replace(":", "."));
+        end = at;
+        last = m.index + m[0].length;
+    }
+    const tail = text.slice(last);
+    out += tail;
+    if (tail.trim()) { words.push({ t: at, x: tail.trim() }); end = null; }
+    return words.length ? { text: out.replace(/\s{2,}/g, " ").trim(), words, end } : null;
+}
+
 function parseLrc(text) {
     let offset = 0;
     const byTime = new Map();
@@ -20,7 +39,7 @@ function parseLrc(text) {
         // enhanced (A2) LRC times each word as well: [00:12.34]<00:12.34>Hello <00:12.56>world. Each stamp times the
         // text after it; the words are kept for the view and the stamps are dropped from the text. Back-stamped files
         // (text before the stamp) leave the words before their first stamp untimed, as there is no time to give them.
-        const words = [];
+        let words = [];
         let text = "", last = 0, at = null, wm;
         const wstamp = /<(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)>/g;
         while ((wm = wstamp.exec(rest))) {
@@ -39,6 +58,12 @@ function parseLrc(text) {
         }
         rest = text.replace(/\s{2,}/g, " ").trim();
         if (!stamps.length) continue;
+        // the other word syntax: [00:10.97]If [00:12.10]there's ... [00:14.57] (the stamps are inside the line)
+        let endT = null;
+        if (/\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]/.test(rest)) {
+            const W = wordStamps(rest, stamps[0]);
+            if (W) { rest = W.text; words = W.words; endT = W.end; }
+        }
         // A vocal part may be named at the start of the line: "V1:", "V2:", "BG:", "[V1]" (upper or lower case). It is
         // metadata for the view (which aligns a V1 line left and a V2 line right), so it is not sung and not drawn.
         const pm = rest.match(/^(?:\[(V1|V2|BG)\]|(V1|V2|BG)\s*[:：\-])\s*/i), part = pm ? (pm[1] || pm[2]).toUpperCase() : "";
@@ -50,7 +75,7 @@ function parseLrc(text) {
         for (const t of stamps) {
             const key = Math.round(t * 100);
             if (!byTime.has(key)) byTime.set(key, []);
-            byTime.get(key).push({ text: rest, words, part });
+            byTime.get(key).push({ text: rest, words, part, end: endT });
         }
     }
     const lines = [...byTime.entries()].sort((x, y) => x[0] - y[0])
@@ -67,6 +92,8 @@ function parseLrc(text) {
             if (v.length) line.v = v.map(e => ({ p: e.part, a: e.text, w: e.words.length ? wt(e.words) : null }));
             const w = texts[0].words;
             if (w.length) line.w = wt(w);
+            // the line's own end, when the file gave it (word LRC ends the line with a stamp after the last word)
+            if (texts[0].end != null) line.end = Math.max(line.t, texts[0].end - offset);
             // the second voice's own word times, for its own word fill under the line
             if (line.duet && texts[1].words.length) line.w2 = wt(texts[1].words);
             return line;
