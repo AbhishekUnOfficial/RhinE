@@ -1,16 +1,8 @@
 ﻿"use strict";
-// Lyrics translation. When a track's lyrics have one language and it is not the reader's, a translation is shown under
-// each line, as a bilingual LRC would be (MENU › Audio Archive › Translate lyrics). Two sources, in this order:
-//   community  NetEase Cloud Music (music.163.com): translations written and timed by its listeners, Chinese only. On by
-//              default when Windows is in Chinese. The track's artist, title and length are sent to find the song; when
-//              the track has no lyrics anywhere else, NetEase's own lyrics are used too.
-//   machine    off by default: MyMemory (no key, a free daily quota), Baidu Translate (the user's APP ID and key;
-//              reachable from mainland China) or DeepL (the user's key). Only the lyric lines are sent.
-// Results are kept in <profile>\audio-archive-cache\lyrics\ (ne-*.json, tr-*.json), so a song is looked up once. Keys
-// are kept in the theme's settings file only (lib/settings.js), on this computer.
+// Machine translation for single-language lyrics; only the lyric lines are sent to the selected provider.
+// Results are kept in <profile>\\audio-archive-cache\\lyrics\\ (tr-*.json); provider keys stay in local settings.
 
-const TR_TARGETS = [["zh-CN", "简体中文"], ["zh-TW", "繁體中文"], ["en", "English"], ["ja", "日本語"], ["ko", "한국어"],
-                    ["de", "Deutsch"], ["fr", "Français"]];
+const TR_TARGETS = [["en", "English"], ["ja", "日本語"], ["ko", "한국어"], ["de", "Deutsch"], ["fr", "Français"]];
 const TR_PROVIDERS = [["mymemory", "MyMemory (free, no key)"], ["baidu", "Baidu Translate (your APP ID + key)"], ["deepl", "DeepL (your API key)"]];
 const TR_DIR = fb.ProfilePath + "audio-archive-cache\\lyrics\\";
 const TR = { state: "", gen: 0 };   // state of the current track's translation: "" | TRANSLATING | QUOTA | KEY | OFFLINE | FAILED
@@ -18,15 +10,12 @@ const TR_STATE_TEXT = { TRANSLATING: "TRANSLATING…", QUOTA: "TRANSLATION QUOTA
                         OFFLINE: "TRANSLATION OFFLINE", FAILED: "TRANSLATION FAILED" };
 
 // SYSTEM_LANG (Windows' display language) comes from lib/i18n.js
-// source: the translation source (LYR_TRANS in lib/bus.js): "off", "netease" (the community translations, Chinese),
-// "machine" or "auto" (community first, machine when it has none). community/machine are derived from it, so the one
-// choice in MENU › Translate lyrics drives both; target is the language to translate into, provider the machine service.
+// The translation choice in MENU › Translate lyrics controls whether machine translation is used.
 function trSettings() {
     const target = getSetting("lyricsTarget", defaultLyricsTarget()), provider = getSetting("trProvider", "mymemory");
     const source = pickLyricsTrans(STATE.lyricsTrans || defaultLyricsTrans());
     return { source,
              target: TR_TARGETS.some(t => t[0] === target) ? target : defaultLyricsTarget(),
-             community: source === "netease" || source === "auto",
              machine: source === "machine" || source === "auto",
              provider: TR_PROVIDERS.some(p => p[0] === provider) ? provider : "mymemory" };
 }
@@ -118,7 +107,7 @@ function md5(str) {
 const TR_API = {
     mymemory: {
         maxBytes: 450,
-        lang: l => ({ zh: "zh-CN", "zh-CN": "zh-CN", "zh-TW": "zh-TW" }[l] || l),
+        lang: l => l,
         run(texts, src, target, done) {
             const q = texts.join("\n");
             trHttp("GET", `https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=${this.lang(src)}|${this.lang(target)}`, "", null, (st, txt) => {
@@ -133,7 +122,7 @@ const TR_API = {
     },
     baidu: {
         maxBytes: 5000,
-        lang: l => ({ zh: "zh", "zh-CN": "zh", "zh-TW": "cht", ja: "jp", ko: "kor", fr: "fra", es: "spa", en: "en", de: "de", ru: "ru" }[l] || "auto"),
+        lang: l => ({ ja: "jp", ko: "kor", fr: "fra", es: "spa", en: "en", de: "de", ru: "ru" }[l] || "auto"),
         run(texts, src, target, done) {
             const id = String(getSetting("trBaiduId", "")), key = String(getSetting("trBaiduKey", ""));
             if (!id || !key) { done(null, "KEY"); return; }
@@ -150,7 +139,7 @@ const TR_API = {
     },
     deepl: {
         maxBytes: 20000,
-        lang: l => ({ "zh-CN": "ZH-HANS", "zh-TW": "ZH-HANT", en: "EN-US" }[l] || l.toUpperCase()),
+        lang: l => ({ en: "EN-US" }[l] || l.toUpperCase()),
         run(texts, src, target, done) {
             const key = String(getSetting("trDeeplKey", ""));
             if (!key) { done(null, "KEY"); return; }
@@ -197,139 +186,6 @@ function trBatch(api, texts, src, target, done) {
     next(0);
 }
 
-// ------------------------------------------------------------------------------------------------------ community
-// NetEase Cloud Music: search by title and artist, keep the songs whose length is within 4 s of the track's and whose
-// title (or one of its aliases or translated names) is the track's (lib/lyrics.js sameTitle: the artist's other songs of
-// the same length come back too), and take the first one (exact title first) that has a translation, or failing that
-// any lyrics. The result is cached as
-// ne-<key>.json: { lrc, tlyric, romalrc } or { none: time } (a miss is remembered for a week). romalrc: its romaji
-// (lib/roman.js); a file cached before they were asked for has no romalrc and is looked up again when they are wanted.
-const NE_MISS_DAYS = 7;
-const TF_NE = fb.TitleFormat("[%artist%]\u0001[%title%]");
-// lines that are credits, not lyrics ("作词 : …", "Composer: …")
-const NE_CREDIT = /^\s*(作词|作曲|编曲|制作人|制作|混音|母带|和声|吉他|贝斯|鼓|录音|监制|出品|词|曲|Lyricist|Lyrics|Composer|Arranger|Producer|Mixing|Mastering|Written by)\s*[:：]/i;
-
-function neteaseFetch(handle, done, opts = {}) {
-    const [artist, title] = TF_NE.EvalWithMetadb(handle).split("\u0001").map(v => v.trim());
-    const len = hLength(handle);   // (lib/bus.js: never .Length on a song that may be online and not opened)
-    if (!title || !(len > 0)) { done(null); return; }
-    // (ne2: matched by their title as well; what an older version found by the length alone is looked up again)
-    const file = TR_DIR + `ne2-${fnv(`${artist}|${title}|${Math.round(len)}`)}.json`;
-    if (utils.IsFile(file)) {
-        try {
-            const c = JSON.parse(utils.ReadTextFile(file, 65001));
-            if (!c.none && !(opts.roma && c.romalrc === undefined)) { done(c); return; }
-            if (Date.now() - c.none < NE_MISS_DAYS * 864e5) { done(null); return; }
-        } catch (e) { /* look up again */ }
-    }
-    const save = c => { if (!utils.IsDirectory(TR_DIR)) utils.CreateFolder(TR_DIR); utils.WriteTextFile(file, JSON.stringify(c), false); };
-    const norm = s => String(s || "").toLowerCase().replace(/[\s\-–—_'’"“”.,!?()（）\[\]【】「」~·・]/g, "");
-    trHttp("GET", `https://music.163.com/api/cloudsearch/pc?type=1&limit=10&s=${encodeURIComponent(`${title} ${artist}`)}`, "", null, (st, txt) => {
-        if (!st) { done(null, "OFFLINE"); return; }
-        let songs = [];
-        try { songs = (JSON.parse(txt).result || {}).songs || []; } catch (e) { songs = []; }
-        const cands = songs.filter(s => Math.abs((s.dt || 0) / 1000 - len) <= 4 && sameTitle(title, [s.name, ...(s.alia || []), ...(s.tns || [])]))
-            .sort((a, b) => (norm(b.name) === norm(title)) - (norm(a.name) === norm(title)) || Math.abs(a.dt / 1000 - len) - Math.abs(b.dt / 1000 - len))
-            .slice(0, 3);
-        let fallback = null;
-        const next = i => {
-            if (i >= cands.length) { const c = fallback || { none: Date.now() }; save(c); done(c.none ? null : c); return; }
-            trHttp("GET", `https://music.163.com/api/song/lyric?id=${cands[i].id}&lv=1&tv=-1&rv=-1`, "", null, (st2, txt2) => {
-                let d = null;
-                try { d = JSON.parse(txt2); } catch (e) { d = null; }
-                const lrc = d && d.lrc && d.lrc.lyric || "", tlyric = d && d.tlyric && d.tlyric.lyric || "", romalrc = d && d.romalrc && d.romalrc.lyric || "";
-                if (lrc && tlyric) { const c = { lrc, tlyric, romalrc, id: cands[i].id }; save(c); done(c); return; }
-                if (lrc && !fallback) fallback = { lrc, tlyric: "", romalrc, id: cands[i].id };
-                next(i + 1);
-            });
-        };
-        next(0);
-    });
-}
-
-// NetEase's lyrics as lines: { t, a, b } with b the translation (when `withTr`), credits dropped
-function neteaseLines(c, withTr) {
-    const orig = (parseLrc(c.lrc) || []).filter(l => !NE_CREDIT.test(l.a));
-    if (!withTr || !c.tlyric) return orig.map(l => ({ t: l.t, a: l.a, b: "" }));
-    const tr = new Map((parseLrc(c.tlyric) || []).map(l => [Math.round(l.t * 10), l.a]));
-    const useful = s => s && !/^[\s/\\\-–—.。…·]*$/.test(s);
-    return orig.map(l => { const b = tr.get(Math.round(l.t * 10)); return { t: l.t, a: l.a, b: useful(b) ? b : "" }; });
-}
-
-// The community translation laid onto lyrics L from elsewhere (an .lrc, a tag, LRCLIB). Lines are matched by their text,
-// so a different timing does not matter, and walked in order, since the two sources often write the same song apart:
-// NetEase splits a long line in two (or joins two), and a word or the punctuation differs ("oh-ooh" / "oh, ooh",
-// "thing" / "things"). A line takes the most alike line, or two or three in a row, a few lines ahead; a line with no
-// match of its own may form one with the next lines (each then shows the joined line's translation). What the walk
-// misses (a chorus written once) takes the most alike line anywhere. Returns the number of lines that got one.
-// layOnto does the walk for any field: N is NetEase's lines as { k: lyrKey(text), v: what to lay on }, and each line of L
-// gets its v as line[field] (b: the translation; r: the romaji, lib/roman.js).
-const lyrKey = s => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-// how alike two keys are: the Dice coefficient of their character pairs (1 = the same)
-function likeness(a, b) {
-    if (a === b) return 1;
-    if (a.length < 2 || b.length < 2) return 0;
-    const pairs = new Map();
-    for (let i = 0; i < a.length - 1; i++) { const p = a.substr(i, 2); pairs.set(p, (pairs.get(p) || 0) + 1); }
-    let hit = 0;
-    for (let i = 0; i < b.length - 1; i++) { const p = b.substr(i, 2), n = pairs.get(p); if (n) { hit++; pairs.set(p, n - 1); } }
-    return 2 * hit / (a.length + b.length - 2);
-}
-// lengths within a quarter of each other: a part of a line is not taken for the whole
-const closeLen = (a, b) => Math.min(a.length, b.length) >= .75 * Math.max(a.length, b.length);
-const applyCommunity = (L, c) => layOnto(L, neteaseLines(c, true).filter(l => lyrKey(l.a)).map(l => ({ k: lyrKey(l.a), v: l.b })), "b");
-function layOnto(L, N, field) {
-    const A = L.lines.map(l => lyrKey(l.a)), LIKE = .8, AHEAD = 8;
-    const better = (best, score) => !best || score > best.score + .02;
-    let j = 0, n = 0;
-    for (let i = 0; i < A.length; i++) {
-        if (!A[i] || L.lines[i][field]) continue;
-        let best = null;
-        for (let s = j; s < Math.min(N.length, j + AHEAD) && !(best && best.score === 1); s++)
-            for (let k = 1; k <= 3 && s + k <= N.length; k++) {
-                const there = N.slice(s, s + k).map(x => x.k).join(""), score = likeness(A[i], there);
-                if (score >= LIKE && closeLen(A[i], there) && better(best, score)) best = { s, k, score, lines: 1 };
-            }
-        if (!best) for (let m = 2; m <= 3 && i + m <= A.length; m++)
-            for (let s = j; s < Math.min(N.length, j + AHEAD); s++) {
-                const here = A.slice(i, i + m).join(""), score = likeness(here, N[s].k);
-                if (score >= LIKE && closeLen(here, N[s].k) && better(best, score)) best = { s, k: 1, score, lines: m };
-            }
-        if (!best) continue;
-        const v = N.slice(best.s, best.s + best.k).map(x => x.v).filter(Boolean).join(" ");
-        if (v) for (let m = 0; m < best.lines; m++) if (!L.lines[i + m][field]) { L.lines[i + m][field] = v; n++; }
-        j = best.s + best.k;
-        i += best.lines - 1;
-    }
-    for (let i = 0; i < A.length; i++) {
-        if (L.lines[i][field] || !A[i]) continue;
-        let v = "", top = .85;
-        for (const x of N) { const s = x.v ? likeness(A[i], x.k) : 0; if (s >= top && closeLen(A[i], x.k)) { top = s; v = x.v; } }
-        if (v) { L.lines[i][field] = v; n++; }
-    }
-    return n;
-}
-
-// lyrics from NetEase for a track that has none elsewhere (with its translation when the reader wants Chinese). Which
-// lyrics source is on decides this (lib/bus.js lyrNetease), not the translation source: NetEase is a lyrics provider
-// here, so turning the translation off must not take its lyrics away.
-function neteaseLyrics(handle, onFound) {
-    const S = trSettings();
-    if (!lyrNetease()) return;
-    // src/state: the no-lyrics notice names the source actually being asked, and under AUTO it moves from LRCLIB to
-    // NetEase once LRCLIB has nothing
-    LYR.src = "NETEASE"; LYR.state = "SEARCHING";
-    neteaseFetch(handle, (c, why) => {
-        // a track that could not be reached is reported as offline, the way the LRCLIB lookup reports it, not as a miss
-        if (!c) { LYR.state = why === "OFFLINE" ? "OFFLINE" : "NOT FOUND"; return; }
-        const zh = S.community && S.target.startsWith("zh");   // the translation under each line follows the other axis
-        const lines = neteaseLines(c, zh);
-        if (!lines.length) { LYR.state = "NOT FOUND"; return; }
-        const two = lines.some(l => l.b);
-        onFound({ lines, source: "NETEASE", langs: two ? 2 : 1, translated: two ? "netease" : "" });
-    });
-}
-
 // ---------------------------------------------------------------------------------------------------------- entry
 // Adds translations (line.b) to single-language lyrics L of `handle`: the community translation when the reader wants
 // Chinese, else (or when there is none) machine translation if it is on. onUpdate() runs when they arrive or the state
@@ -344,25 +200,8 @@ function translateLyrics(handle, L, onUpdate) {
     if (!texts.length) return;
     const src = detectLang(texts);
     if (sameLang(src, S.target)) return;
-    const machine = () => {
-        if (!S.machine) { if (TR.state) { TR.state = ""; onUpdate(); } return; }
-        machineTranslate(L, texts, src, S, gen, onUpdate);
-    };
-    if (S.community && S.target.startsWith("zh") && L.source !== "NETEASE") {
-        TR.state = "TRANSLATING";
-        onUpdate();
-        neteaseFetch(handle, c => {
-            if (gen !== TR.gen) return;   // another track started
-            // at least a third of the lines matched: the same song
-            if (c && c.tlyric && applyCommunity(L, c) >= Math.max(1, L.lines.length / 3)) {
-                L.langs = 2; L.translated = "netease"; TR.state = ""; onUpdate(); return;
-            }
-            for (const l of L.lines) l.b = "";   // a partial match is dropped
-            machine();
-        });
-        return;
-    }
-    machine();
+    if (S.source === "off" || !S.machine) return;
+    machineTranslate(L, texts, src, S, gen, onUpdate);
 }
 
 function machineTranslate(L, texts, src, S, gen, onUpdate) {
