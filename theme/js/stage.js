@@ -66,8 +66,7 @@ function trLyrics(h) {
 onMessage("lyrics-translate", () => { if (T.handle) { T.lyrics = null; npChanged(false, T.handle); } });
 
 // The lyrics source, the switch at the right of the LYRICS MONITOR row (and the same four in the MENU): AUTO keeps the
-// original priority, LOCAL never goes online, LRCLIB and NETEASE are fixed sources and the only ones used while they are
-// on (the file is not read at all). Kept in the settings like the other view options; the current track is read again, so
+// original priority, LOCAL never goes online, LRCLIB is the only fixed online source (the file is not read at all). Kept in the settings like the other view options; the current track is read again, so
 // the change shows at once. This panel is the only sender, so `send` does not come back to it (NotifyOthers skips the
 // sender) and the reload below is not run twice.
 function setLyricsSource(v) {
@@ -85,11 +84,6 @@ onMessage("lyrics-source", v => {
     clock.wake(); window.Repaint();
 });
 // AUTO's NetEase fallback switched in the MENU: apply it here too (before frame.js broadcasts it) and read the track again
-onMessage("lyrics-netease-auto", on => {
-    STATE.lyricsNeteaseAuto = !!on;
-    if (T.handle) { T.lyrics = null; npChanged(false, T.handle); }
-    clock.wake(); window.Repaint();
-});
 // romanized lyrics switched (the MENU or the state chip's menu): read the track again, with or without them
 onMessage("lyrics-roma", on => {
     STATE.lyricsRoma = !!on;
@@ -128,7 +122,7 @@ function lyricsTransMenu(x, y) {
 
 // Edit lyrics: the track's own .lrc (same name, next to it) in Notepad. When there is none, it is made from the lyrics
 // shown (time stamps and all; a translation only when it came with them, not one the theme added). While it is open the
-// file is read every 2 s and what was saved shows at once; under LRCLIB or NETEASE the source turns to AUTO, which
+// file is read every 2 s and what was saved shows at once; under LRCLIB the source turns to AUTO, which
 // puts the file first, so the edit is what shows.
 const lrcPath = h => h && /^([a-z]:\\|\\\\)/i.test(h.Path || "") ? h.Path.replace(/\.[^.\\]+$/, "") + ".lrc" : "";
 const LRC_EDIT = { path: "", text: "", timer: 0, until: 0 };
@@ -165,8 +159,8 @@ function npChanged(same, h, what) {
     if (!h) T.lyrics = null;
     else if (!same) {
         // AUTO (the default): lyrics found online replace none, or plain (unsynced) ones from the file, so synced lyrics
-        // follow the song. LRCLIB and NETEASE are fixed sources and the only ones allowed to supply lyrics while they
-        // are on: the file's are not used at all, so what the switch says is what is shown. When they have nothing the
+        // follow the song. LRCLIB is the only fixed source and the only online source allowed to supply lyrics while it
+        // is on: the file is not used at all, so what the switch says is what is shown. When it has nothing the
         // panel reports no lyrics instead of quietly falling back to the file.
         const src = STATE.lyricsSource, fixed = lyrFixed();
         lyricsWas = lyricsKey();
@@ -176,9 +170,7 @@ function npChanged(same, h, what) {
         const unsynced = () => !T.lyrics || T.lyrics.synced === false;
         const found = L => { if (sameHandle(h) && (fixed || unsynced())) { T.lyrics = L; lyrIdx = -1; LYR_SCROLL.n = 0; dirty.left = true; trLyrics(h); clock.wake(); window.Repaint(); } };
         // LRCLIB first; only under AUTO does NetEase follow it (lib/translate.js; which source is on is lyrLrclib/lyrNetease)
-        const ne = () => neteaseLyrics(h, L => { if (sameHandle(h)) { LYR.state = ""; found(L); } });
-        if (lyrLrclib()) lyricsOnline(h, found, () => { if (src === "auto") ne(); });
-        else if (lyrNetease()) ne();
+        if (lyrLrclib()) lyricsOnline(h, found);
         lyrIdx = -1; LYR_SCROLL.n = 0;
         waveLoad(h, () => { if (STATE.view === "signal") window.Repaint(); });
         clock.wake();
@@ -261,7 +253,7 @@ const clock = Clock((dt, now) => {
 let arrayScaleWas = STATE.arrayScale;
 let halftoneWas = "", miniWas = false;
 // the lyrics settings the current track's lyrics were read with (npChanged)
-const lyricsKey = () => [STATE.lyricsSource, STATE.lyricsTrans, STATE.lyricsNeteaseAuto, STATE.lyricsRoma].join("|");
+const lyricsKey = () => [STATE.lyricsSource, STATE.lyricsTrans, STATE.lyricsRoma].join("|");
 let lyricsWas = "";
 onMessage("state", () => {
     if (stageSkin() !== CASE_SKIN && loadSkin(stageSkin())) dirty.card = true;
@@ -433,7 +425,7 @@ function drawLyricsView(gr) {
         // AUTO without its NetEase fallback stops at LRCLIB: say so where the miss is reported, with the switch on the
         // line itself (it sat only in MENU › Lyrics source, off by default outside a Chinese Windows, and read as AUTO
         // skipping NetEase)
-        if (STATE.lyricsSource === "auto" && !STATE.lyricsNeteaseAuto && LYR.state === "NOT FOUND") remote.push([tr("NETEASE · OFF IN AUTO · CLICK TO ALLOW"), 0, "lyr-ne-auto"]);
+        
         const lines = lyrFixed() ? [...remote, ...done] : lyrOnline() ? [...file, ...remote, ...done] : [...file, ...done];
         drawAlert(gr, g, { head: [tr("SYSTEM NOTICE"), tr("LYRICS · 03")], title: tr(searching ? "SEARCHING" : "NO LYRICS"), wait: tr(searching ? "QUERYING {0}" : "AWAITING INPUT", srcName), lines,
             tone: C["fg-soft"], mark: C.fg });   // a notice, not a fault: the accent stays with WARNING
@@ -449,7 +441,7 @@ function drawLyricsFrame(gr, g) {
     const L = T.lyrics, playing = fb.IsPlaying && !fb.IsPaused, lx = g.x0 + dp(40), ty = dp(30);
     gr.FillSolidRect(lx, ty + dp(2), dp(5), dp(5), C.fg);
     const lw = label(gr, tr("LYRICS MONITOR  ·  03"), st(LF_ST.head, C.fg), lx + dp(15), ty - dp(2));
-    const state = T.missing ? tr("FAULT") : !T.info ? tr("STANDBY") : L ? `${tr(L.source)} · ${tr(L.synced === false ? "UNSYNCED" : !L.translated ? "SYNCED" : L.translated === "netease" ? "TR" : "MT")}` : tr("NO LYRICS");
+    const state = T.missing ? tr("FAULT") : !T.info ? tr("STANDBY") : L ? `${tr(L.source)} · ${tr(L.synced === false ? "UNSYNCED" : !L.translated ? "SYNCED" : "MT")}` : tr("NO LYRICS");
     const cx0 = lx + dp(15) + lw + dp(14), cw = chip(gr, state, cx0, dp(24), dp(18), L && playing ? "acc" : "inv", 8.5, C.bg);
     // The state chip opens the translation source menu (its TR / MT is that setting's doing); the lyrics source is the
     // switch below it. Both are drawn before the early return below, so they stay reachable while the panel reports
