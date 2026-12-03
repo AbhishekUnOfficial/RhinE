@@ -25,7 +25,6 @@ migrateLyricsSettings();   // a settings file from before the lyrics source / tr
 STATE.lyricsSource = pickLyricsSource(getSetting("lyricsSource", "auto"));
 STATE.lyricsTrans = pickLyricsTrans(getSetting("lyricsTrans", defaultLyricsTrans()));
 // the permission the AUTO fallback needs; migrateLyricsSettings() above carries it over from lyricsNetease
-STATE.lyricsNeteaseAuto = !!getSetting("lyricsNeteaseAuto", zhReader());
 STATE.lyricsRoma = getSetting("lyricsRoma", false) === true;   // romanized lyrics (lib/roman.js)
 STATE.textScale = textScaleOf(getSetting("textScale", 1));
 STATE.arrayScale = pickScale(+getSetting("arrayScale", 1), ARRAY_SCALES);
@@ -61,7 +60,7 @@ const P = {};          // child name -> PanelObject
 let ready = false;
 
 const broadcast = () => send("state", { view: STATE.view, preset: STATE.preset, reduce: STATE.reduce, boot: STATE.boot, skin: STATE.skin, grain: STATE.grain,
-                                   lyricsSource: STATE.lyricsSource, lyricsTrans: STATE.lyricsTrans, lyricsNeteaseAuto: STATE.lyricsNeteaseAuto, lyricsRoma: STATE.lyricsRoma,
+                                   lyricsSource: STATE.lyricsSource, lyricsTrans: STATE.lyricsTrans, lyricsRoma: STATE.lyricsRoma,
                                    textScale: STATE.textScale, arrayScale: STATE.arrayScale, inspectScale: STATE.inspectScale, floor: STATE.floor, wallpaper: STATE.wallpaper,
                                    halftone: STATE.halftone, halftoneLevel: STATE.halftoneLevel, emblem: STATE.emblem, tag: STATE.tag,
                                    tagShape: STATE.tagShape, tagColours: STATE.tagColours, tagCustom: STATE.tagCustom, tagOpacity: STATE.tagOpacity, tagBody: STATE.tagBody, tagFactory: STATE.tagFactory, font: STATE.font,
@@ -75,14 +74,12 @@ const broadcast = () => send("state", { view: STATE.view, preset: STATE.preset, 
 function migrateLyricsSettings() {
     if (String(getSetting("lyricsSource", "") || "")) return;
     const online = getSetting("lyricsOnline", true) !== false, machine = !!getSetting("lyricsTranslate", false);
-    const community = !!getSetting("lyricsNetease", zhReader());
     const target = String(getSetting("lyricsTarget", defaultLyricsTarget()) || defaultLyricsTarget());
-    const trans = target === "off" ? "off" : community ? (machine ? "auto" : "netease") : machine ? "machine" : "off";
+    const trans = target === "off" ? "off" : machine ? "machine" : "off";
     setSetting("lyricsSource", online ? "auto" : "local");
     setSetting("lyricsTrans", trans);
-    setSetting("lyricsNeteaseAuto", community);   // what the old lyricsNetease allowed, for the AUTO fallback
     if (target === "off") setSetting("lyricsTarget", defaultLyricsTarget());   // the target language no longer carries the "off"
-    console.log(`audio-archive lyrics: migrated to source=${online ? "auto" : "local"}, trans=${trans}, neteaseAuto=${community}`);
+    console.log("audio-archive lyrics: migrated to source=" + (online ? "auto" : "local") + ", trans=" + trans);
 }
 
 // The layout creates the children in CHILDREN order and that is their z-order, so GetPanelByIndex(i) is CHILDREN[i].
@@ -390,7 +387,7 @@ onMessage("skin", id => { if (id && id !== STATE.skin) { STATE.skin = String(id)
 onMessage("boot", on => { STATE.boot = !!on; setSetting("bootSelfTest", STATE.boot); broadcast(); });
 onMessage("lyrics-source", v => { STATE.lyricsSource = pickLyricsSource(v); setSetting("lyricsSource", STATE.lyricsSource); broadcast(); });
 onMessage("lyrics-trans", v => { STATE.lyricsTrans = pickLyricsTrans(v); setSetting("lyricsTrans", STATE.lyricsTrans); broadcast(); });
-onMessage("lyrics-netease-auto", on => { STATE.lyricsNeteaseAuto = !!on; setSetting("lyricsNeteaseAuto", STATE.lyricsNeteaseAuto); broadcast(); });
+
 onMessage("lyrics-roma", on => { STATE.lyricsRoma = !!on; setSetting("lyricsRoma", STATE.lyricsRoma); broadcast(); });
 onMessage("text-scale", v => { STATE.textScale = textScaleOf(v); setSetting("textScale", STATE.textScale); setTextScale(STATE.textScale); broadcast(); layout(); importFonts(); });
 // The playlist view is Columns UI's own list, so its fonts are not ours to scale: they are imported, like a preset, from
