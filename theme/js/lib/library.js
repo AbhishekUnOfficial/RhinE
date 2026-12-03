@@ -25,8 +25,6 @@ const libHandleAt = i => libHandles && i >= 0 && i < libHandles.Count ? libHandl
 const libNotify = kind => LIB_LISTENERS.forEach(f => f(kind));
 
 function libStart() {
-    // GROUP › ONLINE: its copy on disk at once (the bridge is asked only once the Archive is shown, stage.js)
-    if (LIB.groupBy === "online") onlaLoad();
     if (utils.IsFile(LIB_DB)) {
         const db = utils.OpenDatabase(LIB_DB);
         if (db) {
@@ -45,7 +43,7 @@ function libStart() {
 // "QQ Music · …", lib/online.js onlinePlay): their items are the bridge's addresses, songs whose tags are not read until
 // they play, so each would be a nameless "|" case (and its address carries the bridge's key). ONL_SOURCES comes from
 // lib/online.js, included after this file in the same panel: only looked up when called.
-const libPlaylist = name => !OWN_PLAYLISTS.has(name) && !(typeof ONL_SOURCES === "object" && Object.values(ONL_SOURCES).some(s => name.startsWith(s.list + " · ")));
+const libPlaylist = name => !OWN_PLAYLISTS.has(name);
 function playlistItems() {
     const list = fb.CreateHandleList();
     for (let i = 0; i < plman.PlaylistCount; i++) if (libPlaylist(plman.GetPlaylistName(i))) list.AddRange(plman.GetPlaylistItems(i));
@@ -197,8 +195,7 @@ function libMessage(m) {
     } else if (m.type === "cover") {
         thumbPending.delete(m.key);
         // (an online cover the worker could not make, m.retry: not kept as one without artwork, asked for again later)
-        if (m.key.startsWith(ONL_KEY)) onlaThumbDone(m.key, !m.retry);
-        if (!m.retry && (m.img || LIB.live)) THUMBS.set(m.key, m.img ? { img: m.img, blur: m.blur } : null);
+            if (!m.retry && (m.img || LIB.live)) THUMBS.set(m.key, m.img ? { img: m.img, blur: m.blur } : null);
         trimThumbs();
         libNotify("cover");
     }
@@ -220,18 +217,17 @@ function setAlbums(albums, items = [], folders = []) {
 
 // The saved "artist" is the initial-letter group (A–Z); "albumartist" is one group per album artist. "online" lists
 // the NetEase playlists chosen instead of the library, one group per list (lib/onlarchive.js).
-const GROUP_BY = [["genre", "GENRE"], ["decade", "DECADE"], ["albumartist", "ARTIST"], ["artist", "A–Z"], ["folder", "FOLDER"], ["favourites", "FAV"], ["rating", "RATING"], ["online", "ONLINE"], ["none", "NONE"]];
+const GROUP_BY = [["genre", "GENRE"], ["decade", "DECADE"], ["albumartist", "ARTIST"], ["artist", "A–Z"], ["folder", "FOLDER"], ["favourites", "FAV"], ["rating", "RATING"], ["none", "NONE"]];
 const SORT_BY = [["artist", "ARTIST"], ["title", "TITLE"], ["year", "YEAR"], ["added", "ADDED"], ["rating", "RATING"]];
-const GROUP_LABEL = { genre: "GENRE", decade: "DECADE", albumartist: "ARTIST", artist: "INITIAL", folder: "FOLDER", favourites: "FAVOURITES", rating: "RATING", online: "PLAYLIST", none: "ALL" };
+const GROUP_LABEL = { genre: "GENRE", decade: "DECADE", albumartist: "ARTIST", artist: "INITIAL", folder: "FOLDER", favourites: "FAVOURITES", rating: "RATING", none: "ALL" };
 // the Archive's right-click menu words for them
 const GROUP_MENU = { genre: "Group by genre", decade: "Group by decade", albumartist: "Group by artist", artist: "Group by artist initial", folder: "Group by folder",
-                     favourites: "Group by favourites", rating: "Group by rating", online: "Group by online playlist (NetEase)", none: "No groups" };
+                     favourites: "Group by favourites", rating: "Group by rating", none: "No groups" };
 const SORT_MENU = { artist: "Artist", title: "Album title", year: "Year", added: "Date added (newest first)", rating: "Rating (highest first)" };
 // a group's name as shown: the fixed ones and decades translated, genres as they are tagged, artists as most of their
 // albums spell them, folders by their own name (the full path is the group's own name: the shelf list shows it), online
 // playlists by their title (the group is the list's id; SHOW FOLDERS puts every list on the one NETEASE shelf)
 function groupName(g) {
-    if (LIB.groupBy === "online") return onlaListTitle(g) || tr(g === "NETEASE" ? "NETEASE" : "UNKNOWN");
     if (LIB.groupBy === "folder") return String(g).split(" › ").pop() || tr("UNKNOWN");
     if (LIB.groupBy === "albumartist") return g || tr("UNKNOWN");
     // (a track's rating is whole stars; an album's or a folder's a mean, its group a range: 4.0 – 4.9, then 5.0)
@@ -242,8 +238,6 @@ function setGroupBy(by) {
     if (by === LIB.groupBy || !GROUP_LABEL[by]) return;
     LIB.groupBy = by;
     setSetting("archiveGroup", by);
-    // (the copy on disk read, if it is not yet, and the lists asked for again when it is time: it rebuilds the groups)
-    if (by === "online") onlaEnsure();
     groupAlbums();
 }
 // ALBUMS, TRACKS or FOLDERS: what the archive's cases and tiles stand for
@@ -257,7 +251,7 @@ function setUnit(u) {
 // the unit shown: tracks and folders once the worker has listed them (the cache holds the albums only); GROUP › ONLINE
 // has its own (lib/onlarchive.js: a case per song, per list)
 function itemUnit() {
-    const on = LIB.groupBy === "online", items = on ? ONLA.items : LIB.items, folders = on ? ONLA.playlists : LIB.folders;
+    const items = LIB.items, folders = LIB.folders;
     return LIB.unit === "tracks" && items.length ? "tracks" : LIB.unit === "folders" && folders.length ? "folders" : "albums";
 }
 const showTracks = () => itemUnit() === "tracks";
@@ -270,14 +264,10 @@ const unitWord = n => tr(UNIT_WORDS[itemUnit()][n === 1 ? 0 : 1], fmtCount(n));
 // that holds it (lib/onlarchive.js: keys of their own, with no bridge key in them).
 function itemKeyOf(h) {
     if (!h) return "";
-    if (ONLINE_SONG.test(h.RawPath)) {
-        const s = LIB.groupBy === "online" ? onlineSongOf(h) : null;
-        return s && s.src === "ne" ? onlaSongKey(s.id, itemUnit()) : "";
-    }
     return LIB.unit === "tracks" ? `t|${h.Path.toLowerCase()}|${h.SubSong}` : LIB.unit === "folders" ? folderKeyOf(h.Path) : albumKey(h);
 }
 // the album a track item belongs to (an album or a folder is its own; an online track case's is an online case)
-const albumOf = a => a && a.album ? LIB.albumMap.get(a.album) || ONLA.map.get(a.album) || null : a;
+const albumOf = a => a && a.album ? LIB.albumMap.get(a.album) || null : a;
 function setSortBy(by) {
     if (by === LIB.sortBy || !SORT_BY.some(([k]) => k === by)) return;
     LIB.sortBy = by;
@@ -392,21 +382,20 @@ const filteredCount = () => LIB.groups.reduce((n, g) => n + g.albums.length, 0);
 // list in the account's order (its liked songs first), SHOW FOLDERS every list on the one NETEASE shelf; they have no
 // ratings or hearts of their own.
 function groupAlbums() {
-    const by = LIB.groupBy, map = new Map(), online = by === "online";
+    const by = LIB.groupBy, map = new Map();
     const words = LIB.filter ? LIB.filter.split(/\s+/) : null;
     const fav = by === "favourites" ? favFlags(libHandles) : null, idx = a => a.idx || [];   // (no idx before the worker has run)
     const dirFav = fav && libHandles && [...favAlbums()].some(k => k.startsWith(FOLDER_KEY));
     const inDir = a => { const h = dirFav && idx(a).length > 0 ? libHandleAt(idx(a)[0]) : null; return !!h && isFavAlbum(folderKeyOf(h.Path)); };
     const inFav = a => (a.album ? !!fav[idx(a)[0]] || isFavAlbum(a.album) : isFavAlbum(a.key) || idx(a).some(i => fav[i])) || inDir(a);
-    const R = !online && ratingsOn() ? libRatings() : null;
+    const R = ratingsOn() ? libRatings() : null;
     const rateOf = a => { let s = 0, n = 0; for (const i of idx(a)) if (R[i]) { s += R[i]; n++; } return n ? Math.round(s / n * 10) / 10 : 0; };
     const unit = itemUnit();
-    for (const a of online ? onlaCases(unit) : unit === "tracks" ? LIB.items : unit === "folders" ? LIB.folders : LIB.albums) {
+    for (const a of unit === "tracks" ? LIB.items : unit === "folders" ? LIB.folders : LIB.albums) {
         if (words) { const t = searchText(a); if (!words.every(w => t.includes(w))) continue; }
         a.rt = R ? rateOf(a) : 0;
         let g;
-        if (online) g = String(a.shelf);
-        else if (by === "none") g = "ALL ALBUMS";
+        if (by === "none") g = "ALL ALBUMS";
         else if (by === "decade") g = /^\d{4}$/.test(a.year) ? a.year.slice(0, 3) + "0S" : "UNDATED";
         else if (by === "artist") { const c = sortKey(a).replace(/^[^a-z0-9\u00c0-\uffff]+/, "").charAt(0).toUpperCase(); g = /[A-Z]/.test(c) ? c : /\d/.test(c) ? "0–9" : "OTHER"; }
         else if (by === "albumartist") { g = artistKeyOf(albumOf(a) || a); if (VARIOUS.has(g)) g = "various artists"; }   // named below
@@ -419,7 +408,7 @@ function groupAlbums() {
         map.get(g).push(a);
     }
     const dirs = by === "folder", sorted = albumOrder(LIB.sortBy);
-    const last = new Set(dirs || online ? [] : ["UNDATED", "OTHER", "OTHERS", "UNKNOWN", "NOT RATED"]);
+    const last = new Set(dirs ? [] : ["UNDATED", "OTHER", "OTHERS", "UNKNOWN", "NOT RATED"]);
     const order = dirs ? (p, q) => (!p.loose - !q.loose) || sorted(p, q) : sorted;
     const groups = [...map.entries()].map(([name, albums]) => ({ name, albums }));
     if (by === "albumartist") {
@@ -436,9 +425,6 @@ function groupAlbums() {
             for (const a of g.albums) a.grp = g.name;
         }
         groups.sort((x, y) => (x.end - y.end) || strCmp(x.sort, y.sort));
-    } else if (online) {
-        const rank = new Map(onlaShown().map((p, i) => [p.id, i])), at = g => rank.has(g.name) ? rank.get(g.name) : rank.size;
-        groups.sort((x, y) => at(x) - at(y));
     } else if (by === "rating") groups.sort((x, y) => (last.has(x.name) - last.has(y.name)) || strCmp(y.name, x.name));
     else groups.sort((x, y) => (last.has(x.name) - last.has(y.name)) || (dirs ? strCmp(lcs(x.name), lcs(y.name)) : strCmp(x.name, y.name)));
     LIB.groups = groups.map(({ name, albums }) => ({ name, albums: albums.sort(order) }));
@@ -485,27 +471,22 @@ function trimThumbs() {
         if (!THUMB_KEEP.has(k)) THUMBS.delete(k);
     }
 }
-// asks the worker for the thumbnails of `albums` (nearest first, at most `max`) that are neither loaded nor on their way.
-// An online case's cover is downloaded first (lib/onlarchive.js onlaThumbs), never left to the worker to look for: it
-// would find no track to read it from and have the case kept as one without artwork.
+// Ask the worker for local library thumbnails.
 let thumbAsked = "";
 function requestThumbs(albums, max = 48) {
-    const list = [], onl = [], seen = new Set();
+    const list = [], seen = new Set();
     for (const a of albums) {
         const k = coverKey(a);
         if (seen.has(k) || THUMBS.has(k) || thumbPending.has(k)) continue;
         seen.add(k);
-        if (k.startsWith(ONL_KEY)) onl.push(a);
-        else list.push({ key: k, i: a.idx ? a.idx[0] : -1 });
-        if (list.length + onl.length >= max) break;
+        list.push({ key: k, i: a.idx ? a.idx[0] : -1 });
+        if (list.length >= max) break;
     }
-    if (libWorker) onlaThumbs(onl);   // (also when there are none: the downloads no longer wanted are dropped)
     const sig = list.map(j => j.key).join("");
     if (!list.length || sig === thumbAsked || !libWorker) return;
     thumbAsked = sig;
-    // the worker replaces its queue, so whatever was pending and not asked again will not arrive (the online covers are
-    // not in that queue: they stay pending until they come)
-    for (const k of thumbPending) if (!k.startsWith(ONL_KEY)) thumbPending.delete(k);
+    // The worker replaces its queue, so pending requests not asked for again are dropped.
+    for (const k of thumbPending) thumbPending.delete(k);
     list.forEach(j => thumbPending.add(j.key));
     libWorker.postMessage({ type: "covers", gen: LIB.gen, list });
 }
