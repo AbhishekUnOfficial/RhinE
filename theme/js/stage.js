@@ -416,7 +416,7 @@ function drawLyricsView(gr) {
     else if (T.lyrics) drawLyrics(gr, g);
     else {
         // the source actually being asked, not the configured one: under AUTO it moves from LRCLIB to NetEase
-        const srcName = tr(LYR.src === "NETEASE" ? "NETEASE" : "LRCLIB");
+        const srcName = tr("LRCLIB");
         const online = tr(!lyrOnline() ? "OFF" : LYR.state || "NOT FOUND"), searching = LYR.state === "SEARCHING";
         // what the notice lists is what was actually looked at: a fixed source only its own lookup, LOCAL only the file
         // and the tag (it never goes online, so a "LRCLIB · OFF" line described something that was never tried), AUTO both
@@ -437,7 +437,7 @@ const LF_ST = { head: { size: 9, weight: 600, track: .16 }, tiny: { size: 8, wei
 function drawLyricsFrame(gr, g) {
     for (const [x, y] of [[g.x0 + dp(16), dp(16)], [g.x1 - dp(27), dp(16)], [g.x0 + dp(16), H - dp(27)], [g.x1 - dp(27), H - dp(27)]]) regCross(gr, x, y);
     // ■ LYRICS MONITOR · 03   [LRC · SYNCED]
-    //                                                        SOURCE [AUTO | LOCAL | LRCLIB | NETEASE]
+    //                                                        SOURCE [AUTO | LOCAL | LRCLIB]
     const L = T.lyrics, playing = fb.IsPlaying && !fb.IsPaused, lx = g.x0 + dp(40), ty = dp(30);
     gr.FillSolidRect(lx, ty + dp(2), dp(5), dp(5), C.fg);
     const lw = label(gr, tr("LYRICS MONITOR  ·  03"), st(LF_ST.head, C.fg), lx + dp(15), ty - dp(2));
@@ -950,14 +950,7 @@ function on_mouse_lbtn_up(x, y) {
     else if (a.id === "pager") { if (a.data === 0) fb.Prev(); else if (a.data === 2) fb.Next(); }
     else if (a.id === "queue") plman.ExecutePlaylistDefaultAction(a.data.pl, a.data.index);
     else if (a.id === "lyr-source") setLyricsSource(a.data);
-    else if (a.id === "lyr-ne-auto") {
-        // the same switch as MENU › Lyrics source › AUTO: ask NetEase…; frame.js saves it and tells the others (not this
-        // panel: NotifyOthers skips the sender), so it is applied here as well
-        send("lyrics-netease-auto", true);
-        STATE.lyricsNeteaseAuto = true;
-        if (T.handle) { T.lyrics = null; npChanged(false, T.handle); }
-        clock.wake(); window.Repaint();
-    }
+
     else if (a.id === "lyr-trans") lyricsTransMenu(a.x, a.y + a.h);
     else if (a.id === "lyric" && T.lyrics && T.lyrics.lines[a.data] && T.lyrics.lines[a.data].t != null && fb.IsPlaying) { LYR_SCROLL.n = 0; fb.PlaybackTime = T.lyrics.lines[a.data].t; }
     else if (a.id === "sig-lyric" && T.lyrics && T.lyrics.lines[a.data] && T.lyrics.lines[a.data].t != null && fb.IsPlaying) fb.PlaybackTime = T.lyrics.lines[a.data].t;   // (the Signal view's lyrics)
