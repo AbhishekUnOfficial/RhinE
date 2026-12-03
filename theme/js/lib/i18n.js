@@ -4,10 +4,10 @@
 // string are filled from tr()'s other arguments. The language is "uiLang" in the settings (default: Windows' display
 // language when there is a table for it); changing it reloads every panel (message "ui-lang", lib/bus.js).
 
-const UI_LANGS = [["en", "English"], ["zh-CN", "简体中文"], ["zh-TW", "繁體中文"], ["ja", "日本語"], ["ko", "한국어"], ["fr", "Français"], ["de", "Deutsch"]];
+const UI_LANGS = [["en", "English"], ["ja", "日本語"], ["ko", "한국어"], ["fr", "Français"], ["de", "Deutsch"]];
 const I18N = {};
 
-// Windows' display language: "zh-CN", "zh-TW", "ja", "ko", "de", "fr" or "en"
+// Windows' display language: "ja", "ko", "de", "fr" or "en"
 function systemLang() {
     let tag = "";
     try {
@@ -16,8 +16,6 @@ function systemLang() {
         if (!tag) tag = String(sh.RegRead("HKCU\\Control Panel\\International\\LocaleName"));
     } catch (e) { /* no registry access */ }
     tag = tag.toLowerCase();
-    if (/^zh-(tw|hk|mo|hant)/.test(tag)) return "zh-TW";
-    if (tag.startsWith("zh")) return "zh-CN";
     const base = tag.split("-")[0];
     return ["ja", "ko", "de", "fr"].includes(base) ? base : "en";
 }
