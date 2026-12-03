@@ -159,7 +159,7 @@ function artLookup(name, handle, keep, first) {
 function artFast(rec, name, log, done) {
     artGet(`https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=5`, d => {
         const a = ((d && d.data) || []).find(x => artNameKey(x.name) === artNameKey(name));
-        const url = a && a.picture_xl && !/\\/artist\\/\\//.test(a.picture_xl) ? a.picture_xl : "";
+        const url = a && a.picture_xl && !/\/artist\/\//.test(a.picture_xl) ? a.picture_xl : "";
         if (url) artDownloadPic(rec, url, "DEEZER");
         log("PICTURE", url ? "DEEZER" : "NONE YET");
         done();
