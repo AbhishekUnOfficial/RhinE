@@ -40,8 +40,13 @@ function parseLrc(text) {
         rest = text.replace(/\s{2,}/g, " ").trim();
         if (!stamps.length) continue;
         // A vocal part may be named at the start of the line: "V1:", "V2:", "BG:", "[V1]" (upper or lower case). It is
-        // metadata only — the words stay as written, so whatever the file shows is what the view draws.
+        // metadata for the view (which aligns a V1 line left and a V2 line right), so it is not sung and not drawn.
         const pm = rest.match(/^(?:\[(V1|V2|BG)\]|(V1|V2|BG)\s*[:：\-])\s*/i), part = pm ? (pm[1] || pm[2]).toUpperCase() : "";
+        if (part) {
+            rest = rest.slice(pm[0].length);
+            // a marker written after the first word stamp is part of that word's text
+            if (words.length && words[0].x.startsWith(pm[0].trim())) words[0].x = words[0].x.slice(pm[0].trim().length).trim();
+        }
         for (const t of stamps) {
             const key = Math.round(t * 100);
             if (!byTime.has(key)) byTime.set(key, []);

@@ -714,17 +714,19 @@ function wrapLines(gr, text, f, w) {
     }
     return out.filter(Boolean);
 }
-function drawFit(gr, fit, colour, x, cy, w) {
+// align: 0 left, 1 centre, 2 right (a V1 line reads left, a V2 line right)
+function drawFit(gr, fit, colour, x, cy, w, align = 1) {
     const n = fit.lines.length, y0 = Math.round(cy - n * fit.lh / 2);
+    const fl = (align === 0 ? DT_SINGLE : align === 2 ? DT_RIGHT_SINGLE : DT_CENTER_SINGLE);
     // only the last line may end in … (a line before it keeps the punctuation it was given, hanging at the edge)
-    fit.lines.forEach((t, j) => gr.DrawText(t, fit.f, colour, x - dp(8), y0 + j * fit.lh, w + dp(16), fit.lh, j === n - 1 ? DT_CENTER_SINGLE | DT_ELLIPSIS : DT_CENTER_SINGLE));
+    fit.lines.forEach((t, j) => gr.DrawText(t, fit.f, colour, x - dp(8), y0 + j * fit.lh, w + dp(16), fit.lh, j === n - 1 ? fl | DT_ELLIPSIS : fl));
 }
 
 // Word by word: the fitted line drawn twice, the sung part clipped to its width in `hl` and the rest in `base`. Both
 // runs are the same whole line at the same x — no re-layout, no re-measuring — so the letters never move as the
 // highlight advances. The edge sits between words and sweeps through the word being sung (its stamps in `words`), which
 // is what keeps the change from word to word continuous. false when the line cannot be laid out this way.
-function drawFitWords(gr, fit, text, words, base, hl, el, endT, x, cy, w) {
+function drawFitWords(gr, fit, text, words, base, hl, el, endT, x, cy, w, align = 1) {
     const spans = [];
     let at = 0;
     for (let k = 0; k < words.length; k++) {
@@ -738,16 +740,18 @@ function drawFitWords(gr, fit, text, words, base, hl, el, endT, x, cy, w) {
     if (!cur) return false;
     const frac = cur[3] > cur[2] ? clamp((el - cur[2]) / (cur[3] - cur[2]), 0, 1) : 1;
     const n = fit.lines.length, y0 = Math.round(cy - n * fit.lh / 2);
+    const bx = x - dp(8), bw = w + dp(16), bfl = align === 0 ? DT_SINGLE : align === 2 ? DT_RIGHT_SINGLE : DT_CENTER_SINGLE;
     let pos = 0;
     for (let j = 0; j < n; j++) {
         const t = fit.lines[j], start = text.indexOf(t, pos);
         if (start < 0) return false;
         pos = start + t.length;
-        const end = start + t.length, total = gr.CalcTextWidth(t, fit.f), left = x + (w - total) / 2, y = y0 + j * fit.lh;
+        const end = start + t.length, total = gr.CalcTextWidth(t, fit.f), y = y0 + j * fit.lh;
+        const left = align === 2 ? bx + bw - total : align === 0 ? bx : bx + (bw - total) / 2;
         // px of this line that is sung: all of it before the current word, none after, part of it where it is
         let sung = cur[1] <= start ? 0 : cur[0] >= end ? total
             : gr.CalcTextWidth(t.slice(0, Math.max(cur[0], start) - start), fit.f) + frac * gr.CalcTextWidth(t.slice(Math.max(cur[0], start) - start, Math.min(cur[1], end) - start), fit.f);
-        if (!sung) { gr.DrawText(t, fit.f, base, x - dp(8), y, w + dp(16), fit.lh, j === n - 1 ? DT_CENTER_SINGLE | DT_ELLIPSIS : DT_CENTER_SINGLE); continue; }
+        if (!sung) { gr.DrawText(t, fit.f, base, bx, y, bw, fit.lh, j === n - 1 ? bfl | DT_ELLIPSIS : bfl); continue; }
         const wd = total + dp(4), flags = DT_SINGLE | (j === n - 1 ? DT_ELLIPSIS : 0);
         const px = Math.floor(left), py = Math.floor(y - dp(2)), ph = Math.ceil(fit.lh + dp(4));
         gr.PushClip(px, py, Math.ceil(sung), ph);
@@ -762,6 +766,10 @@ function drawFitWords(gr, fit, text, words, base, hl, el, endT, x, cy, w) {
     return true;
 }
 
+// where a lyric line sits in the column: a V1 line reads from the left, a V2 line from the right, everything else
+// (BG, untagged lines, translations) stays centred
+const lyrAlign = l => l && l.p === "V1" ? 0 : l && l.p === "V2" ? 2 : 1;
+
 // the current line large in the middle with its translation under it; earlier lines above and later ones below, fading
 // with distance; the block slides up by one line when the next line starts
 function drawLyrics(gr, g) {
@@ -775,6 +783,7 @@ function drawLyrics(gr, g) {
         lyrIdx = i;
     }
     const o = lyrOff.x, cx = g.cx, cy = g.cy, cur = L[i], hasTr = !!(cur && cur.a && cur.b && !cur.duet), left = cx - g.cw / 2;
+    const al = lyrAlign(cur);
     // under the current line: its romanization (as written, lib/roman.js), then its translation (in capitals), then any
     // other voice singing at the same time (V1/V2/BG, lib/lyrics.js) — the same 13 dp line the subtitles use
     const voc = cur ? (cur.duet ? [{ a: cur.b }] : []).concat(cur.v || []) : [], hasVo = !!(cur && cur.a && voc.length);
@@ -797,14 +806,15 @@ function drawLyrics(gr, g) {
         if (hy1 > hy0) hits.add("lyric", left, hy0, g.cw, hy1 - hy0, i + k);   // a whole row each
         // the sung line, when scrolled away from the middle: an orange mark to its left
         if (scrolled && i + k === sung && k !== 0) {
-            const tw = Math.min(g.cw, gr.CalcTextWidth(a, fontFor(a, 17, 500)));
-            gr.FillSolidRect(Math.round(cx - tw / 2 - dp(22)), Math.round(y - dp(3)), dp(6), dp(6), C.accent);
+            const la = lyrAlign(line), tw = Math.min(g.cw, gr.CalcTextWidth(a, fontFor(a, 17, 500)));
+            const mx = la === 0 ? cx - g.cw / 2 : la === 2 ? cx + g.cw / 2 - tw : cx - tw / 2;
+            gr.FillSolidRect(Math.round(mx - dp(22)), Math.round(y - dp(3)), dp(6), dp(6), C.accent);
         }
         if (k === 0) {
             // the line shrinks (down to 22 dp) when it is wider than the column, then wraps onto a second line
             const fa = curFit.f, nextT = L[i + 1] ? L[i + 1].t : line.t + 8;
-            if (!(line.w && !scrolled && drawFitWords(gr, curFit, line.a || line.b, line.w, C.fg, C.accent, el, nextT, left, y - dp(1) + extra / 2, g.cw)))
-                drawFit(gr, curFit, scrolled ? C["fg-soft"] : C.fg, left, y - dp(1) + extra / 2, g.cw);
+            if (!(line.w && !scrolled && drawFitWords(gr, curFit, line.a || line.b, line.w, C.fg, C.accent, el, nextT, left, y - dp(1) + extra / 2, g.cw, al)))
+                drawFit(gr, curFit, scrolled ? C["fg-soft"] : C.fg, left, y - dp(1) + extra / 2, g.cw, al);
             // the word fill moves with every frame, not with the ten full repaints a second: this line is repainted on its own
             else {
                 const th = curFit.lh * curFit.lines.length + dp(10), ty = y - dp(1) + extra / 2 - th / 2;
@@ -820,18 +830,20 @@ function drawLyrics(gr, g) {
             const wb = hasTr ? gr.CalcTextWidth(line.b.toUpperCase(), fontFor(line.b, 13, 500)) : 0, wr = hasRo ? gr.CalcTextWidth(line.r, fontFor(line.r, 13, 400)) : 0;
             const rw = Math.min(g.cw - dp(40), Math.max(wa, wb, wr)), ry = Math.round(y + dp(30 + 22 * subs) + extra);
             const next = L[i + 1] ? L[i + 1].t : line.t + 8, prog = clamp((el - line.t) / Math.max(.1, next - line.t), 0, 1);
-            gr.FillSolidRect(cx - rw / 2, ry, rw, HAIR, C.hair);
+            const rx = al === 0 ? cx - g.cw / 2 : al === 2 ? cx + g.cw / 2 - rw : cx - rw / 2;
+            gr.FillSolidRect(rx, ry, rw, HAIR, C.hair);
             if (!scrolled) {
-                gr.FillSolidRect(cx - rw / 2, ry - dp(1), rw * prog, dp(3), C.accent);
-                lyrBar = [Math.floor(cx - rw / 2) - 1, Math.floor(ry - dp(2)), Math.ceil(rw) + 2, Math.ceil(dp(5)) + 1];
+                gr.FillSolidRect(rx, ry - dp(1), rw * prog, dp(3), C.accent);
+                lyrBar = [Math.floor(rx) - 1, Math.floor(ry - dp(2)), Math.ceil(rw) + 2, Math.ceil(dp(5)) + 1];
             }
             // the line's time stamp and marker to its left, when there is room for them in the column
-            if (cx - wa / 2 - dp(40) > g.x0 + dp(8)) gr.FillSolidRect(cx - wa / 2 - dp(40), y - dp(3), dp(6), dp(6), scrolled ? C["text-muted"] : C.accent);
-            if (cx - wa / 2 - dp(170) > g.x0 + dp(8))
-                gr.DrawText(`${fmtTime(line.t)}.${pad(Math.floor(line.t % 1 * 100), 2)}`, font(9, 500), C["text-muted"], cx - wa / 2 - dp(170), y - dp(9), dp(118), dp(16), DT_RIGHT_SINGLE);
+            const xa = al === 0 ? cx - g.cw / 2 : al === 2 ? cx + g.cw / 2 - wa : cx - wa / 2;
+            if (xa - dp(40) > g.x0 + dp(8)) gr.FillSolidRect(xa - dp(40), y - dp(3), dp(6), dp(6), scrolled ? C["text-muted"] : C.accent);
+            if (xa - dp(170) > g.x0 + dp(8))
+                gr.DrawText(`${fmtTime(line.t)}.${pad(Math.floor(line.t % 1 * 100), 2)}`, font(9, 500), C["text-muted"], xa - dp(170), y - dp(9), dp(118), dp(16), DT_RIGHT_SINGLE);
         } else {
             const d = Math.abs(off + o) / pitch;
-            drawFit(gr, lyricFit(gr, a, k < 0 ? 17 : 18, 14, 1, 500, g.cw, 2, 12), withAlpha(k < 0 ? C["text-muted"] : C["fg-soft"], clamp(1.05 - d * .19, .1, .85) * edge), left, y, g.cw);
+            drawFit(gr, lyricFit(gr, a, k < 0 ? 17 : 18, 14, 1, 500, g.cw, 2, 12), withAlpha(k < 0 ? C["text-muted"] : C["fg-soft"], clamp(1.05 - d * .19, .1, .85) * edge), left, y, g.cw, lyrAlign(line));
         }
     }
     gr.PopClip();
