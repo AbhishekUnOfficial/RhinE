@@ -1,12 +1,6 @@
 ﻿"use strict";
-// Romanized lyrics: a line in Latin letters under each lyric line (line.r), for songs in Japanese or Korean, when
-// "Romanized lyrics" is on (MENU › Audio Archive › Lyrics source, STATE.lyricsRoma).
-//   Korean    converted here, from the Hangul itself (Revised Romanization, with the sound changes a singer makes
-//             inside a word: 감사합니다 → gamsahamnida, 좋아 → joa, 같이 → gachi). Nothing is sent anywhere.
-//   Japanese  kanji cannot be read without a dictionary, so the romaji come from NetEase Cloud Music (music.163.com),
-//             which has them for many songs: the track's artist, title and length are sent to find the song (as for
-//             its translations, lib/translate.js), and its romaji are laid onto the lyrics by their text.
-
+// Romanized Korean lyrics: converted locally from Hangul using Revised Romanization.
+// No music-service lookup or account connection is used.
 // ------------------------------------------------------------------------------------------------------ Korean
 const HG_INITIAL = ["g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h"];
 const HG_VOWEL = ["a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo", "we", "wi", "yu", "eu", "ui", "i"];
@@ -48,29 +42,13 @@ function romanizeHangul(text) {
     return out.join("");
 }
 
-// ---------------------------------------------------------------------------------------------------- the lines
+// Adds locally romanized Hangul lines when the option is enabled.
 const ROMA = { gen: 0 };
-// Adds line.r to lyrics L of `handle` when romanized lyrics are on and the song is in Japanese or Korean; onUpdate()
-// runs when NetEase's romaji arrive.
 function romanizeLyrics(handle, L, onUpdate) {
-    const gen = ++ROMA.gen;
+    ++ROMA.gen;
     if (!STATE.lyricsRoma || !L || !handle) return;
-    const texts = L.lines.map(l => l.a).filter(a => a && /\S/.test(a));
-    if (!texts.length || L.lines.some(l => l.r)) return;
-    const lang = detectLang(texts);
-    if (lang === "ko") { for (const l of L.lines) if (/[가-힣]/.test(l.a)) l.r = romanizeHangul(l.a); return; }
-    if (lang !== "ja") return;
-    neteaseFetch(handle, c => {
-        if (gen !== ROMA.gen || !c || !c.romalrc) return;   // another track started, or NetEase has none
-        // NetEase's own lyrics carry them by time; others take them by matching text, like the community translation
-        if (L.source === "NETEASE") {
-            const R = new Map((parseLrc(c.romalrc) || []).map(l => [Math.round(l.t * 10), l.a]));
-            for (const l of L.lines) l.r = R.get(Math.round(l.t * 10)) || "";
-        } else {
-            const R = new Map((parseLrc(c.romalrc) || []).map(l => [Math.round(l.t * 10), l.a]));
-            const N = (parseLrc(c.lrc) || []).filter(l => !NE_CREDIT.test(l.a) && lyrKey(l.a)).map(l => ({ k: lyrKey(l.a), v: R.get(Math.round(l.t * 10)) || "" }));
-            if (layOnto(L, N, "r") < Math.max(1, L.lines.length / 3)) { for (const l of L.lines) l.r = ""; return; }   // not the same song
-        }
-        onUpdate();
-    }, { roma: true });
+    const texts = L.lines.map(l => l.a).filter(a => a && /\\S/.test(a));
+    if (!texts.length || L.lines.some(l => l.r) || detectLang(texts) !== "ko") return;
+    for (const l of L.lines) if (/[가-힣]/.test(l.a)) l.r = romanizeHangul(l.a);
+    onUpdate();
 }
