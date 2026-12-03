@@ -719,19 +719,23 @@ function drawFit(gr, fit, colour, x, cy, w) {
     fit.lines.forEach((t, j) => gr.DrawText(t, fit.f, colour, x - dp(8), y0 + j * fit.lh, w + dp(16), fit.lh, j === n - 1 ? DT_CENTER_SINGLE | DT_ELLIPSIS : DT_CENTER_SINGLE));
 }
 
-// Word by word: the fitted line drawn twice, the sung part clipped to its width and drawn in `hl` and the rest in
-// `base`. Both runs are the same whole line at the same x — no re-layout, no re-measuring, so the letters never move as
-// the highlight advances (splitting the string instead made the rest of the line shift by the kerning at the cut).
-// `words` are the enhanced LRC word times ({ t, x }); false when the line cannot be laid out this way.
-function drawFitWords(gr, fit, text, words, base, hl, el, x, cy, w) {
-    let at = 0, cut = 0;
-    for (const v of words) {
-        const i = text.indexOf(v.x, at);
+// Word by word: the fitted line drawn twice, the sung part clipped to its width in `hl` and the rest in `base`. Both
+// runs are the same whole line at the same x — no re-layout, no re-measuring — so the letters never move as the
+// highlight advances. The edge sits between words and sweeps through the word being sung (its stamps in `words`), which
+// is what keeps the change from word to word continuous. false when the line cannot be laid out this way.
+function drawFitWords(gr, fit, text, words, base, hl, el, endT, x, cy, w) {
+    const spans = [];
+    let at = 0;
+    for (let k = 0; k < words.length; k++) {
+        const v = words[k], i = text.indexOf(v.x, at);
         if (i < 0) return false;
         at = i + v.x.length;
-        if (v.t <= el) cut = at;
+        spans.push([i, at, v.t, k + 1 < words.length ? words[k + 1].t : endT]);
     }
-    if (!cut) return false;
+    let cur = null;
+    for (const s of spans) { if (s[2] <= el) cur = s; else break; }
+    if (!cur) return false;
+    const frac = cur[3] > cur[2] ? clamp((el - cur[2]) / (cur[3] - cur[2]), 0, 1) : 1;
     const n = fit.lines.length, y0 = Math.round(cy - n * fit.lh / 2);
     let pos = 0;
     for (let j = 0; j < n; j++) {
@@ -739,14 +743,17 @@ function drawFitWords(gr, fit, text, words, base, hl, el, x, cy, w) {
         if (start < 0) return false;
         pos = start + t.length;
         const end = start + t.length, total = gr.CalcTextWidth(t, fit.f), left = x + (w - total) / 2, y = y0 + j * fit.lh;
-        const s = cut <= start ? 0 : cut >= end ? t.length : cut - start, wd = total + dp(4), flags = DT_SINGLE | (j === n - 1 ? DT_ELLIPSIS : 0);
-        if (!s) { gr.DrawText(t, fit.f, base, x - dp(8), y, w + dp(16), fit.lh, j === n - 1 ? DT_CENTER_SINGLE | DT_ELLIPSIS : DT_CENTER_SINGLE); continue; }
-        const sw = gr.CalcTextWidth(t.slice(0, s), fit.f), px = Math.floor(left), py = Math.floor(y - dp(2)), ph = Math.ceil(fit.lh + dp(4));
-        gr.PushClip(px, py, Math.ceil(sw), ph);
+        // px of this line that is sung: all of it before the current word, none after, part of it where it is
+        let sung = cur[1] <= start ? 0 : cur[0] >= end ? total
+            : gr.CalcTextWidth(t.slice(0, Math.max(cur[0], start) - start), fit.f) + frac * gr.CalcTextWidth(t.slice(Math.max(cur[0], start) - start, Math.min(cur[1], end) - start), fit.f);
+        if (!sung) { gr.DrawText(t, fit.f, base, x - dp(8), y, w + dp(16), fit.lh, j === n - 1 ? DT_CENTER_SINGLE | DT_ELLIPSIS : DT_CENTER_SINGLE); continue; }
+        const wd = total + dp(4), flags = DT_SINGLE | (j === n - 1 ? DT_ELLIPSIS : 0);
+        const px = Math.floor(left), py = Math.floor(y - dp(2)), ph = Math.ceil(fit.lh + dp(4));
+        gr.PushClip(px, py, Math.ceil(sung), ph);
         gr.DrawText(t, fit.f, hl, left, y, wd, fit.lh, flags);
         gr.PopClip();
-        if (s < t.length) {
-            gr.PushClip(px + Math.ceil(sw), py, Math.ceil(total + dp(4) - sw), ph);
+        if (sung < total) {
+            gr.PushClip(px + Math.ceil(sung), py, Math.ceil(total + dp(4) - sung), ph);
             gr.DrawText(t, fit.f, base, left, y, wd, fit.lh, flags);
             gr.PopClip();
         }
@@ -793,8 +800,8 @@ function drawLyrics(gr, g) {
         }
         if (k === 0) {
             // the line shrinks (down to 22 dp) when it is wider than the column, then wraps onto a second line
-            const fa = curFit.f;
-            if (!(line.w && !scrolled && drawFitWords(gr, curFit, line.a || line.b, line.w, C.fg, C.accent, el, left, y - dp(1) + extra / 2, g.cw)))
+            const fa = curFit.f, nextT = L[i + 1] ? L[i + 1].t : line.t + 8;
+            if (!(line.w && !scrolled && drawFitWords(gr, curFit, line.a || line.b, line.w, C.fg, C.accent, el, nextT, left, y - dp(1) + extra / 2, g.cw)))
                 drawFit(gr, curFit, scrolled ? C["fg-soft"] : C.fg, left, y - dp(1) + extra / 2, g.cw);
             if (hasRo) { text(gr, line.r, 13, 400, C["fg-soft"], left, y + dp(22) + extra, g.cw, dp(22), 1); }
             let sy = y + dp(22 + 22 * hasRo) + extra;
