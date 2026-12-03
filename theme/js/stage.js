@@ -719,9 +719,10 @@ function drawFit(gr, fit, colour, x, cy, w) {
     fit.lines.forEach((t, j) => gr.DrawText(t, fit.f, colour, x - dp(8), y0 + j * fit.lh, w + dp(16), fit.lh, j === n - 1 ? DT_CENTER_SINGLE | DT_ELLIPSIS : DT_CENTER_SINGLE));
 }
 
-// Word by word: the same fitted line, split where the words sung so far end and drawn in two runs (sung in `hl`, the
-// rest in `base`), so the size, the wrap and the centre stay exactly as drawFit leaves them. `words` are the enhanced
-// LRC word times ({ t, x }); false when the line cannot be laid out this way — the caller draws it as before.
+// Word by word: the fitted line drawn twice, the sung part clipped to its width and drawn in `hl` and the rest in
+// `base`. Both runs are the same whole line at the same x — no re-layout, no re-measuring, so the letters never move as
+// the highlight advances (splitting the string instead made the rest of the line shift by the kerning at the cut).
+// `words` are the enhanced LRC word times ({ t, x }); false when the line cannot be laid out this way.
 function drawFitWords(gr, fit, text, words, base, hl, el, x, cy, w) {
     let at = 0, cut = 0;
     for (const v of words) {
@@ -738,11 +739,17 @@ function drawFitWords(gr, fit, text, words, base, hl, el, x, cy, w) {
         if (start < 0) return false;
         pos = start + t.length;
         const end = start + t.length, total = gr.CalcTextWidth(t, fit.f), left = x + (w - total) / 2, y = y0 + j * fit.lh;
-        const s = cut <= start ? 0 : cut >= end ? t.length : cut - start;
+        const s = cut <= start ? 0 : cut >= end ? t.length : cut - start, wd = total + dp(4), flags = DT_SINGLE | (j === n - 1 ? DT_ELLIPSIS : 0);
         if (!s) { gr.DrawText(t, fit.f, base, x - dp(8), y, w + dp(16), fit.lh, j === n - 1 ? DT_CENTER_SINGLE | DT_ELLIPSIS : DT_CENTER_SINGLE); continue; }
-        const sw = gr.CalcTextWidth(t.slice(0, s), fit.f);
-        gr.DrawText(t.slice(0, s), fit.f, hl, left, y, total + dp(4), fit.lh, DT_SINGLE);
-        if (s < t.length) gr.DrawText(t.slice(s), fit.f, base, left + sw, y, total - sw + dp(4), fit.lh, DT_SINGLE | (j === n - 1 ? DT_ELLIPSIS : 0));
+        const sw = gr.CalcTextWidth(t.slice(0, s), fit.f), px = Math.floor(left), py = Math.floor(y - dp(2)), ph = Math.ceil(fit.lh + dp(4));
+        gr.PushClip(px, py, Math.ceil(sw), ph);
+        gr.DrawText(t, fit.f, hl, left, y, wd, fit.lh, flags);
+        gr.PopClip();
+        if (s < t.length) {
+            gr.PushClip(px + Math.ceil(sw), py, Math.ceil(total + dp(4) - sw), ph);
+            gr.DrawText(t, fit.f, base, left, y, wd, fit.lh, flags);
+            gr.PopClip();
+        }
     }
     return true;
 }
