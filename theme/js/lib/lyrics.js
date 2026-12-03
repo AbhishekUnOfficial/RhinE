@@ -39,15 +39,27 @@ function parseLrc(text) {
         }
         rest = text.replace(/\s{2,}/g, " ").trim();
         if (!stamps.length) continue;
+        // A vocal part may be named at the start of the line: "V1:", "V2:", "BG:", "[V1]" (upper or lower case). It is
+        // metadata only — the words stay as written, so whatever the file shows is what the view draws.
+        const pm = rest.match(/^(?:\[(V1|V2|BG)\]|(V1|V2|BG)\s*[:：\-])\s*/i), part = pm ? (pm[1] || pm[2]).toUpperCase() : "";
         for (const t of stamps) {
             const key = Math.round(t * 100);
             if (!byTime.has(key)) byTime.set(key, []);
-            byTime.get(key).push({ text: rest, words });
+            byTime.get(key).push({ text: rest, words, part });
         }
     }
     const lines = [...byTime.entries()].sort((x, y) => x[0] - y[0])
         .map(([k, texts]) => {
             const line = { t: Math.max(0, k / 100 - offset), a: texts[0].text || "", b: texts[1] ? texts[1].text : "" };
+            if (texts[0].part) line.p = texts[0].part;
+            // two lines at one time stamp are the original and its translation — unless both name a different vocal part,
+            // which makes them two voices singing at once (the view shows the second one under the line)
+            if (texts[1] && texts[1].part) {
+                line.p2 = texts[1].part;
+                if (texts[0].part && texts[0].part !== texts[1].part) line.duet = true;
+            }
+            const v = texts.slice(2).filter(e => e.part);
+            if (v.length) line.v = v.map(e => ({ p: e.part, a: e.text }));
             const w = texts[0].words;
             if (w.length) line.w = w.map(v => ({ t: Math.max(0, v.t - offset), x: v.x }));
             return line;

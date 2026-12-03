@@ -759,9 +759,11 @@ function drawLyrics(gr, g) {
         if (lyrIdx >= 0 && !REDUCE_MOTION && Math.abs(i - lyrIdx) <= 6) { lyrOff.x += pitch * (i - lyrIdx); clock.wake(); }
         lyrIdx = i;
     }
-    const o = lyrOff.x, cx = g.cx, cy = g.cy, cur = L[i], hasTr = !!(cur && cur.a && cur.b), left = cx - g.cw / 2;
-    // under the current line: its romanization (as written, lib/roman.js), then its translation (in capitals)
-    const hasRo = !!(STATE.lyricsRoma && cur && cur.a && cur.r), subs = hasRo + hasTr;
+    const o = lyrOff.x, cx = g.cx, cy = g.cy, cur = L[i], hasTr = !!(cur && cur.a && cur.b && !cur.duet), left = cx - g.cw / 2;
+    // under the current line: its romanization (as written, lib/roman.js), then its translation (in capitals), then any
+    // other voice singing at the same time (V1/V2/BG, lib/lyrics.js) — the same 13 dp line the subtitles use
+    const voc = cur ? (cur.duet ? [{ a: cur.b }] : []).concat(cur.v || []) : [], hasVo = !!(cur && cur.a && voc.length);
+    const hasRo = !!(STATE.lyricsRoma && cur && cur.a && cur.r), subs = hasRo + hasTr + hasVo;
     // the current line on two lines pushes the ones after it down
     const curFit = cur ? lyricFit(gr, cur.a || cur.b, 30, 22, 2, 700, g.cw, 3, 18) : null, extra = curFit ? (curFit.lines.length - 1) * curFit.lh : 0;
     lyrBar = null;
@@ -787,8 +789,10 @@ function drawLyrics(gr, g) {
             const fa = curFit.f;
             if (!(line.w && !scrolled && drawFitWords(gr, curFit, line.a || line.b, line.w, C.fg, C.accent, el, left, y - dp(1) + extra / 2, g.cw)))
                 drawFit(gr, curFit, scrolled ? C["fg-soft"] : C.fg, left, y - dp(1) + extra / 2, g.cw);
-            if (hasRo) text(gr, line.r, 13, 400, C["fg-soft"], left, y + dp(22) + extra, g.cw, dp(22), 1);
-            if (hasTr) text(gr, line.b.toUpperCase(), 13, 500, C["fg-soft"], left, y + dp(22 + 22 * hasRo) + extra, g.cw, dp(22), 1);
+            if (hasRo) { text(gr, line.r, 13, 400, C["fg-soft"], left, y + dp(22) + extra, g.cw, dp(22), 1); }
+            let sy = y + dp(22 + 22 * hasRo) + extra;
+            if (hasTr) { text(gr, line.b.toUpperCase(), 13, 500, C["fg-soft"], left, sy, g.cw, dp(22), 1); sy += dp(22); }
+            for (const v of voc) { text(gr, v.a, 13, 500, C["fg-soft"], left, sy, g.cw, dp(22), 1); sy += dp(22); }
             const wa = Math.min(g.cw, Math.max(...curFit.lines.map(t => gr.CalcTextWidth(t, fa))));
             if (!synced) continue;
             // karaoke rule under the line (and its translation): a hairline, filled in orange through the line's time
