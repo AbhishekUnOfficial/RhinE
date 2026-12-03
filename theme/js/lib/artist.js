@@ -5,8 +5,7 @@
 //   Wikidata      the Wikipedia article in each language (and a free Commons picture, the last resort)
 //   Wikipedia     the biography, in the interface language when there is one (else English, else any)
 //   ListenBrainz  related artists (listened to by the same people)
-//   Deezer, NetEase Cloud Music   the artist's picture (searched at once, beside everything else), and NetEase's
-//                 introduction when Wikipedia has nothing in Chinese or nothing at all
+//   Deezer               the artist's picture (searched at once, beside everything else)
 //   artist.txt / artist.jpg (or .png) beside the album's files replace the biography / the picture
 // No keys or sign-ins. MusicBrainz asks for one request a second and a named client, so its requests go out one by
 // one (the shown artist's first); the other services are asked at the same time.
@@ -14,13 +13,13 @@
 
 const ART_DIR = fb.ProfilePath + "audio-archive-cache\\artists\\";
 const ART_DAYS = 30, ART_MISS_DAYS = 7;   // a file is looked up again after 30 days; a failed lookup after 7
-const ART_VER = 2;   // files from an older way of looking up (1: no Deezer / NetEase pictures) are looked up again
+const ART_VER = 3;   // refresh older files after removing the NetEase artist fallback
 const ART_UA = { "User-Agent": "RhinE-AudioArchive/1.10 ( https://github.com/ericzhang12111-cell/RhinE )", Accept: "application/json" };
 // the interface language's Wikipedia first (Chinese in the interface's own characters), then English, then the artist's own
-const ART_WIKI = { "zh-CN": "zh", "zh-TW": "zh", ja: "ja", ko: "ko", fr: "fr", de: "de", en: "en" };
-const ART_LANGS = [...new Set([ART_WIKI[UI_LANG] || "en", "en", "ja", "ko", "zh", "fr", "de"])];
+const ART_WIKI = { ja: "ja", ko: "ko", fr: "fr", de: "de", en: "en" };
+const ART_LANGS = [...new Set([ART_WIKI[UI_LANG] || "en", "en", "ja", "ko", "fr", "de"])];
 // zh.wikipedia.org keeps one article per artist and renders it in either script, so the interface decides which
-const ART_VARIANT = UI_LANG === "zh-TW" ? "zh-hant" : "zh-hans";
+
 const ART = { mem: new Map(), mb: [], mbBusy: false, last: 0, listeners: [], pics: new Map(), asked: new Map() };   // asked: "key|lang(|script)" -> an article fetch
 // The lookups can be switched off (the Archive's menu): nothing is asked of any service then, and the files show what
 // is already cached and the user's own artist.txt / artist.jpg.
@@ -125,7 +124,7 @@ function artLookup(name, handle, keep, first) {
     const end = () => { if (--pending) return; artCommons(rec, log, () => finish()); };
     const finish = () => {
         rec.log = show.log; rec.t = Date.now();
-        rec.state = rec.mbid || rec.pic || rec.neBio ? "ok" : "none";
+        rec.state = rec.mbid || rec.pic ? "ok" : "none";
         if (rec.state === "none" && keep) { keep.t = Date.now(); artSave(keep); artChanged(keep); return; }   // offline: keep the old file
         artSave(rec); artChanged(rec);
     };
@@ -156,30 +155,14 @@ function artLookup(name, handle, keep, first) {
     });
 }
 
-// the picture from Deezer, else NetEase (both asked at once), and NetEase's introduction; `done` when all are back
+// The artist picture comes from Deezer; no music-service account or login is used.
 function artFast(rec, name, log, done) {
-    let n = 2, dz = "", ne = null;
-    const back = () => {
-        if (--n) return;
-        const url = dz || (ne && ne.pic) || "";
-        if (url) artDownloadPic(rec, url, dz ? "DEEZER" : "NETEASE");
-        log("PICTURE", dz ? "DEEZER" : ne && ne.pic ? "NETEASE" : "NONE YET");
-        if (!ne || !ne.id) { done(); return; }
-        artGet(`https://music.163.com/api/v1/artist/${ne.id}`, d => {
-            const t = d && d.artist && d.artist.briefDesc ? String(d.artist.briefDesc).replace(/\n{2,}/g, "\n").trim() : "";
-            if (t) rec.neBio = { text: t, url: `https://music.163.com/#/artist?id=${ne.id}` };
-            done();
-        }, {});
-    };
     artGet(`https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=5`, d => {
         const a = ((d && d.data) || []).find(x => artNameKey(x.name) === artNameKey(name));
-        if (a && a.picture_xl && !/\/artist\/\//.test(a.picture_xl)) dz = a.picture_xl;   // an artist without a picture has an empty id in the path
-        back();
-    }, {});
-    artGet(`https://music.163.com/api/cloudsearch/pc?type=100&limit=5&s=${encodeURIComponent(name)}`, d => {
-        const a = (((d && d.result) || {}).artists || []).find(x => artNameKey(x.name) === artNameKey(name) || (x.alias || []).some(y => artNameKey(y) === artNameKey(name)));
-        if (a) ne = { id: a.id, pic: a.img1v1Url && !/5639395138885805/.test(a.img1v1Url) ? a.img1v1Url + "?param=640y640" : "" };
-        back();
+        const url = a && a.picture_xl && !/\\/artist\\/\\//.test(a.picture_xl) ? a.picture_xl : "";
+        if (url) artDownloadPic(rec, url, "DEEZER");
+        log("PICTURE", url ? "DEEZER" : "NONE YET");
+        done();
     }, {});
 }
 function artDownloadPic(rec, url, source, extra = {}) {
@@ -222,7 +205,7 @@ function artWiki(rec, log, next) {
         rec.wikiTitles = {};
         for (const l of ART_LANGS) if (e.sitelinks && e.sitelinks[l + "wiki"]) rec.wikiTitles[l] = e.sitelinks[l + "wiki"].title;
         const img = ((((e.claims || {}).P18 || [])[0] || {}).mainsnak || {}).datavalue;
-        rec.commons = img ? img.value : "";   // used only when Deezer and NetEase have no picture (artCommons)
+        rec.commons = img ? img.value : "";   // used when Deezer has no picture (artCommons)
         // the biography in the first language that has an article (more are fetched when the language changes)
         const lang = ART_LANGS.find(l => rec.wikiTitles[l]);
         if (!lang) { log("WIKIPEDIA", "NO ARTICLE"); next(); return; }
@@ -235,12 +218,12 @@ function artWiki(rec, log, next) {
 function artWikiText(rec, lang, done) {
     const title = rec.wikiTitles && rec.wikiTitles[lang];
     if (!title) { done(false); return; }
-    artGet(`https://${lang}.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&exsectionformat=plain&exchars=2400&redirects=1&format=json&titles=${encodeURIComponent(title)}${lang === "zh" ? `&variant=${ART_VARIANT}` : ""}`, d => {
+    artGet(`https://${lang}.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&exsectionformat=plain&exchars=2400&redirects=1&format=json&titles=${encodeURIComponent(title)}`, d => {
         const p = d && d.query && d.query.pages && Object.values(d.query.pages)[0];
         const text = p && p.extract ? p.extract.replace(/\n{2,}/g, "\n").trim() : "";
         if (!text) { done(false); return; }
         rec.wiki = rec.wiki || {};
-        rec.wiki[lang] = { title: p.title, text, url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(p.title.replace(/ /g, "_"))}`, variant: lang === "zh" ? ART_VARIANT : "" };
+        rec.wiki[lang] = { title: p.title, text, url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(p.title.replace(/ /g, "_"))}`, variant: "" };
         done(true);
     });
 }
@@ -275,7 +258,7 @@ function artistBio(rec) {
     const w = rec.wiki || {}, want = ART_LANGS[0], ak = artKey(rec.name) + "|" + want + (want === "zh" ? "|" + ART_VARIANT : ""), asked = ART.asked.get(ak);
     // asked once per language and session; a fetch that failed is tried again two minutes later; an article kept in
     // the other script is not shown and asked for again (a record cached before the variant was remembered has none)
-    const ready = w[want] && (want !== "zh" || (w[want].variant || "zh-hans") === ART_VARIANT);
+    const ready = !!w[want];
     if (ART.online && !ready && rec.wikiTitles && rec.wikiTitles[want] && !(asked && (asked.busy || Date.now() - asked.t < 120000))) {
         ART.asked.set(ak, { busy: true, t: Date.now() });
         artWikiText(rec, want, ok => {
@@ -287,13 +270,10 @@ function artistBio(rec) {
             artChanged(rec);
         });
     }
-    // Chinese readers get NetEase's introduction before an article in another language; others get it last
-    const ne = rec.neBio ? { text: rec.neBio.text, source: "NETEASE", lang: "zh", url: rec.neBio.url } : null;
     if (ready) return { text: w[want].text, source: "WIKIPEDIA", lang: want, url: w[want].url, licence: "CC BY-SA 4.0" };
     if (ART.asked.get(ak) && ART.asked.get(ak).busy) return { text: tr("Looking the artist up …"), source: "", lang: "", url: "" };
-    if (want === "zh" && ne) return ne;
     const lang = ART_LANGS.find(l => w[l]);
-    return lang ? { text: w[lang].text, source: "WIKIPEDIA", lang, url: w[lang].url, licence: "CC BY-SA 4.0" } : ne;
+    return lang ? { text: w[lang].text, source: "WIKIPEDIA", lang, url: w[lang].url, licence: "CC BY-SA 4.0" } : null;
 }
 
 // the picture as a Direct2D image (artist.jpg first), or null
